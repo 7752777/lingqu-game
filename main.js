@@ -374,7 +374,7 @@ function finish(status) {
   overlay.setAttribute('viewBox', `0 0 ${level.width} ${level.height}`);
   overlay.setAttribute('aria-hidden', 'true');
   overlay.innerHTML = `<path class="voyage-route" pathLength="1" d="M${route.map((point) => point.join(' ')).join(' L')}"/>
-    <g class="vessel"><path class="wake" d="M-.12 0Q-.38-.09-.72-.15M-.12 0Q-.38.09-.72.15M-.34 0l-.5 0"/><image href="${boat}" x="-.38" y="-.24" width=".76" height=".46"/></g>`;
+    <g class="vessel"><path class="wake" d="M-.12 0Q-.38-.09-.72-.15M-.12 0Q-.38.09-.72.15M-.34 0l-.5 0"/><image href="${boat}" width="100" height="56" transform="translate(-.38 -.22) scale(.0076)"/></g>`;
   board.append(overlay);
   const path = overlay.querySelector('path');
   const vessel = overlay.querySelector('.vessel');
