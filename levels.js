@@ -14,9 +14,9 @@ const chapters = [
     factTitle: '山岭之间', fact: '灵渠位于越城岭与海洋山附近。两侧江水分属不同水系，古人利用相距较近的河道，在低缓的山间开渠。',
   },
   {
-    name: '斗门听水', region: '南渠 · 陡门', width: 6, height: 5, main: [3, 0, 'RURRURDDR'],
+    name: '陡门听水', region: '南渠 · 陡门', width: 6, height: 5, main: [3, 0, 'RURRURDDR'],
     turns: [[1, 3], [2, 1], [4, 2], [7, 1], [8, 3]], gates: [3],
-    hint: '红色斗门挡住水。点门一次即可打开，不会转动它的渠槽。',
+    hint: '红色陡门挡住水。点门一次即可打开，不会转动它的渠槽。',
     factTitle: '会升降的水阶', fact: '灵渠的传统船闸常称“陡门”。蓄水时关门，水位合适再启门，舟船便能分段跨越水位差。游戏把这一过程简化为启闭。',
   },
   {
@@ -29,7 +29,7 @@ const chapters = [
     name: '两门齐开', region: '分水 · 双闸', width: 6, height: 5, main: [3, 0, 'RRUURRDDR'],
     branch: [1, 2, 'UR'], turns: [[1, 1], [4, 3], [5, 1], [8, 2]],
     branchTurns: [[1, 2]], gates: [2, 7],
-    hint: '两扇斗门互不相通。看清水纹在哪扇门前停下，再把另一支也接通。',
+    hint: '沿着水纹找到两扇陡门，再把北渠也接通。',
     factTitle: '大小天平', fact: '大、小天平是把江水抬高的溢流坝。低水时蓄水，高水时多余的水可溢过坝顶；它们与铧嘴一道维持分水。',
   },
   {
@@ -65,7 +65,7 @@ const chapters = [
     branch: [3, 2, 'RRRD'], turns: [[1, 1], [2, 2], [5, 3], [8, 1], [9, 2], [12, 3]],
     branchTurns: [[1, 1], [3, 3]], gates: [7, 11], branchGates: [2],
     tideGate: 4, tide: { period: 5, high: [3, 4] }, slack: 5, decoys: [[2, 3, 9], [3, 1, 3], [4, 6, 5]],
-    hint: '北渠也有斗门。先调整静态石渠，再把最后一两步留给门和水候。',
+    hint: '北渠也有陡门。先调整石渠，再把最后一两步留给陡门和水候。',
     factTitle: '三十六陡门', fact: '灵渠历史上常以“三十六陡门”概括其分级通航设施。陡门经后世不断增修，不宜把这套完整数目都归到秦代初建时。',
   },
   {
@@ -81,9 +81,16 @@ const chapters = [
     branch: [2, 3, 'ULURR'], turns: [[2, 2], [3, 3], [4, 2], [6, 1], [8, 3], [9, 1], [11, 2], [13, 1], [15, 3]],
     branchTurns: [[1, 3], [2, 2], [4, 1]], gates: [1, 7, 14], branchGates: [3],
     tideGate: 12, tide: { period: 6, high: [4, 5] }, slack: 4, decoys: [[2, 0, 10], [3, 2, 3], [4, 5, 9], [4, 6, 5], [5, 4, 5]],
-    hint: '两水并行、三闸相继。看清两条水路，在高水的一刻把粮舟送过最后一岭。',
+    hint: '四座陡门、一座水候门。接通南北两渠，在高水的一刻把粮舟送过最后一岭。',
     factTitle: '古渠未歇', fact: '灵渠现存于广西桂林兴安县，今天仍有灌溉等用途。它在2018年入选世界灌溉工程遗产名录，见证了水工设施的多重用途。',
   },
 ];
 
-export const levels = chapters.map(buildLevel);
+const sources = {
+  history: { title: '中国社会科学网 · 千古灵渠 天下奇观', url: 'https://www.cssn.cn/ztzl/jzz/rwln/whzt/lb/202304/t20230418_5622837.shtml' },
+  locks: { title: '中国国情网 · 世界最古老的船闸式运河——兴安灵渠', url: 'https://zhongguodiqing.cn/zgzz/202110/t20211011_5366297.shtml' },
+  heritage: { title: '中国新闻网 · 广西千年灵渠入选世界灌溉工程遗产', url: 'https://www.chinanews.com.cn/gn/2018/08-14/8599566.shtml' },
+};
+const citations = ['history', 'history', 'locks', 'history', 'history', 'history', 'locks', 'locks', 'locks', 'locks', 'history', 'heritage'];
+
+export const levels = chapters.map((chapter, index) => buildLevel({ ...chapter, citation: sources[citations[index]] }));

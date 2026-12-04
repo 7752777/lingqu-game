@@ -5,8 +5,8 @@ const steps = [
   { letter: 'L', row: 0, col: -1 },
 ];
 
-export function rotate(mask) {
-  return ((mask << 1) & 15) | (mask >> 3);
+export function rotate(mask, direction = 1) {
+  return direction < 0 ? (mask >> 1) | ((mask & 1) << 3) : ((mask << 1) & 15) | (mask >> 3);
 }
 
 export function buildLevel(spec) {
@@ -73,10 +73,19 @@ export function buildLevel(spec) {
       current = rotate(current);
     }
   }
-  while (spec.tide && !highWater(spec.tide, par)) par++;
+  const nextHigh = (turn) => {
+    while (!highWater(spec.tide, turn)) turn++;
+    return turn;
+  };
+  par = nextHigh(par);
+  const silver = Math.max(par + 2, nextHigh(par + 1));
+  let limit;
+  if (spec.slack !== undefined) {
+    limit = Math.max(par + spec.slack, nextHigh(silver + 1));
+    while (!highWater(spec.tide, limit)) limit--;
+  }
   return {
-    ...spec, tiles, source, destination, north, par,
-    limit: spec.slack === undefined ? undefined : par + spec.slack,
+    ...spec, tiles, source, destination, north, par, silver, limit,
   };
 }
 
@@ -91,13 +100,43 @@ export function start(level) {
   };
 }
 
+export function packBoard(state) {
+  return { turn: state.turn, cells: state.tiles.map(({ mask, open }) => mask | (open ? 16 : 0)) };
+}
+
+export function restoreBoard(level, saved) {
+  if (!Array.isArray(saved?.cells) || saved.cells.length !== level.tiles.length
+    || !Number.isSafeInteger(saved.turn) || saved.turn < 0 || saved.turn > (level.limit ?? Infinity)) return;
+  const state = start(level);
+  state.turn = saved.turn;
+  for (const [index, tile] of state.tiles.entries()) {
+    const code = saved.cells[index];
+    if (!Number.isInteger(code) || code < 0 || code > 31 || (code & 16 && tile.kind !== 'gate')) return;
+    const mask = code & 15;
+    let possible = tile.mask;
+    if (tile.kind === 'canal' || tile.kind === 'split') {
+      for (let turns = 0; turns < 4 && possible !== mask; turns++) possible = rotate(possible);
+    }
+    if (possible !== mask) return;
+    tile.mask = mask;
+    tile.open = Boolean(code & 16);
+  }
+  if (!inspect(level, state).won) return state;
+}
+
+export function tileKinds(level) {
+  return new Set(level.tiles.map(({ kind }) => kind));
+}
+
 export function inspect(level, state) {
   const { tiles, turn } = state;
   const { width, height, source, destination, north, limit } = level;
   const high = highWater(level.tide, turn);
   const wet = new Map([[source, 0]]);
+  const incoming = new Map();
   const previous = new Map();
   const queue = [source];
+  let gap;
   const passable = (tile) => tile.kind !== 'gate' && tile.kind !== 'tide'
     || (tile.kind === 'gate' ? tile.open : high);
   for (const cell of queue) {
@@ -108,11 +147,19 @@ export function inspect(level, state) {
       if (!(tiles[cell].mask & out)) continue;
       const r = row + step.row;
       const c = col + step.col;
-      if (r < 0 || r >= height || c < 0 || c >= width) continue;
+      if (r < 0 || r >= height || c < 0 || c >= width) {
+        gap ??= { cell, dir };
+        continue;
+      }
       const neighbor = r * width + c;
       const entry = 1 << ((dir + 2) % 4);
-      if (!(tiles[neighbor].mask & entry)) continue;
+      if (!(tiles[neighbor].mask & entry)) {
+        gap ??= { cell, dir };
+        continue;
+      }
       if (!passable(tiles[neighbor])) {
+        gap ??= { cell, dir };
+        if (!incoming.has(neighbor)) incoming.set(neighbor, entry);
         wet.set(neighbor, (wet.get(neighbor) ?? 0) | entry);
         wet.set(cell, wet.get(cell) | out);
         continue;
@@ -120,6 +167,7 @@ export function inspect(level, state) {
       if (!wet.has(neighbor)) {
         queue.push(neighbor);
         previous.set(neighbor, cell);
+        incoming.set(neighbor, entry);
       }
       wet.set(neighbor, (wet.get(neighbor) ?? 0) | entry);
       wet.set(cell, wet.get(cell) | out);
@@ -131,22 +179,22 @@ export function inspect(level, state) {
     for (let cell = destination; cell !== undefined; cell = previous.get(cell)) route.unshift(cell);
   }
   return {
-    wet, high, won, route,
+    wet, incoming, high, won, route, gap: won ? undefined : gap,
     southReady: previous.has(destination),
     northReady: previous.has(north),
     lost: !won && limit !== undefined && turn >= limit,
-    stars: turn <= level.par ? 3 : turn <= level.par + 2 ? 2 : 1,
+    stars: turn <= level.par ? 3 : turn <= level.silver ? 2 : 1,
   };
 }
 
-export function act(level, state, cell) {
+export function act(level, state, cell, direction = 1) {
   const status = inspect(level, state);
   if (status.won || status.lost) return state;
   if (cell === 'wait') return level.tide ? { ...state, turn: state.turn + 1 } : state;
   const tile = state.tiles[cell];
   let next;
   if (tile?.kind === 'gate') next = { ...tile, open: !tile.open };
-  else if (tile?.kind === 'canal' || tile?.kind === 'split') next = { ...tile, mask: rotate(tile.mask) };
+  else if (tile?.kind === 'canal' || tile?.kind === 'split') next = { ...tile, mask: rotate(tile.mask, direction) };
   else return state;
   const tiles = state.tiles.slice();
   tiles[cell] = next;
