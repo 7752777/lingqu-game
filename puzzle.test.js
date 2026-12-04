@@ -83,7 +83,7 @@ test('三七分需要两条水路、正确配比与高水同时成立', () => {
   assert.equal(inspect(level, act(level, start(level), 'divide')).won, false);
 });
 
-test('分水板循环、逆操作存档和旧存档兼容', () => {
+test('分水板循环与存档恢复', () => {
   const level = levels[11];
   const first = start(level);
   const adjusted = act(level, first, 'divide');
@@ -92,10 +92,26 @@ test('分水板循环、逆操作存档和旧存档兼容', () => {
   assert.equal(restoreBoard(level, packBoard(adjusted)).southShare, 3);
   assert.equal(restoreBoard(level, packBoard(next)).southShare, 7);
   const { southShare, ...legacy } = packBoard(next);
-  assert.equal(restoreBoard(level, legacy).southShare, 5);
+  assert.equal(restoreBoard(level, legacy), undefined);
   assert.equal(restoreBoard(level, { ...legacy, southShare: 4 }), undefined);
   const early = start(levels[0]);
   assert.equal(act(levels[0], early, 'divide'), early);
+});
+
+test('旧版分水关卡存档即使原本可在最后一步通关也不恢复', () => {
+  for (const { allocation, ...spec } of levels.slice(10)) {
+    const oldLevel = buildLevel(spec);
+    const level = buildLevel({ ...spec, allocation });
+    const state = solve(oldLevel);
+    const cell = inspect(oldLevel, state).route.find((index) => state.tiles[index].kind === 'canal');
+    state.tiles[cell].mask = rotate(state.tiles[cell].mask, -1);
+    state.turn = oldLevel.limit - 1;
+    const saved = packBoard(state);
+    const restored = restoreBoard(oldLevel, saved);
+    assert.deepEqual(restored, state);
+    assert.equal(inspect(oldLevel, act(oldLevel, restored, cell)).won, true);
+    assert.equal(restoreBoard(level, saved), undefined);
+  }
 });
 
 test('用完步数后不能继续动，重新开卷恢复', () => {

@@ -114,10 +114,10 @@ export function restoreBoard(level, saved) {
     || !Number.isSafeInteger(saved.turn) || saved.turn < 0 || saved.turn > (level.limit ?? Infinity)) return;
   const state = start(level);
   state.turn = saved.turn;
-  if (saved.southShare !== undefined) {
-    if (level.allocation === undefined || !shares.includes(saved.southShare)) return;
+  if (level.allocation !== undefined) {
+    if (!shares.includes(saved.southShare)) return;
     state.southShare = saved.southShare;
-  }
+  } else if (saved.southShare !== undefined) return;
   for (const [index, tile] of state.tiles.entries()) {
     const code = saved.cells[index];
     if (!Number.isInteger(code) || code < 0 || code > 31 || (code & 16 && tile.kind !== 'gate')) return;
