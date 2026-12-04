@@ -28,6 +28,7 @@ const sceneScores = {
 };
 export const scoreFor = (scene) => (Number.isInteger(scene) ? scores[scene]
   : Object.hasOwn(sceneScores, scene) ? sceneScores[scene] : undefined) ?? sceneScores.home;
+export const fluteOffset = (scene, interval) => scene === 'opening' ? 2.25 : 4.1 * interval / 7;
 const instruments = [
   [new URL('./artwork/qin-c.mp3', import.meta.url), 65.4],
   [new URL('./artwork/qin-hi.mp3', import.meta.url), 196.25],
@@ -144,7 +145,7 @@ export function createSound() {
         pluck(note, offset, .09, 1.2, false, music, scorePlaying);
       }
     });
-    if (flute !== undefined) sample(2, tonic + (answering ? 0 : flute), 4.1 * interval / 7, .21);
+    if (flute !== undefined) sample(2, tonic + (answering ? 0 : flute), fluteOffset(scene, interval), .21);
   }
 
   function startScore() {
