@@ -18,6 +18,17 @@ const scores = [
   [59, 7.0, [0, 4, 2, -3], 7], [55, 7.4, [0, 7, 2, 0]], [64, 6.2, [0, 9, 4, 7], 9],
   [62, 6.5, [0, 2, 7, 4], 7], [57, 7.4, [0, 4, 9, 2], 4], [65, 7.3, [0, 7, 12, 4], 7],
 ];
+const sceneScores = {
+  home: [60, 8.6, [0, 7, 4, 2], 7],
+  opening: [60, 8.6, [0, 7, 4, 2], 12],
+  map: [62, 8.1, [0, 2, 7, 0]],
+  gallery: [65, 9.3, [0, 7, 9, 4]],
+  learning: [65, 10.2, [0, 4, 7, 0], 7],
+  ending: [65, 8.6, [0, 7, 12, 0], 12],
+};
+export const scoreFor = (scene) => (Number.isInteger(scene) ? scores[scene]
+  : Object.hasOwn(sceneScores, scene) ? sceneScores[scene] : undefined) ?? sceneScores.home;
+export const fluteOffset = (scene, interval) => scene === 'opening' ? 2.25 : 4.1 * interval / 7;
 const instruments = [
   [new URL('./artwork/qin-c.mp3', import.meta.url), 65.4],
   [new URL('./artwork/qin-hi.mp3', import.meta.url), 196.25],
@@ -32,7 +43,7 @@ const effects = {
 };
 
 export function createSound() {
-  let context, master, voice, music, pulse, sleep, playing, audible, phrase = 0, volumeIndex = 0;
+  let context, master, voice, music, pulse, sleep, playing, audible, phrase = 0, scene = 'home';
   const samples = [];
   const notesPlaying = new Set();
   const scorePlaying = new Set();
@@ -123,31 +134,40 @@ export function createSound() {
   }
 
   function melody() {
-    const [tonic, interval, shape, flute] = scores[volumeIndex];
+    const [tonic, interval, shape, flute] = scoreFor(scene);
     const answering = phrase++ % 2;
     shape.forEach((step, i) => {
       const instrument = i === 2 ? 1 : 0;
       const note = tonic - (instrument ? 12 : 24) + (answering && i === 3 ? 0 : step);
-      const offset = [0, .9, 2.24, 3.64][i] * interval / 7;
+      const calm = typeof scene === 'string' || [6, 8, 10].includes(scene);
+      const offset = (calm ? [0, 1.55, 2.8, 4.05] : [0, .9, 2.24, 3.64])[i] * interval / 7;
       if (!sample(instrument, note, offset, [.82, .54, .49, .61][i])) {
         pluck(note, offset, .09, 1.2, false, music, scorePlaying);
       }
     });
-    if (flute !== undefined) sample(2, tonic + (answering ? 0 : flute), 4.1 * interval / 7, .21);
+    if (flute !== undefined) sample(2, tonic + (answering ? 0 : flute), fluteOffset(scene, interval), .21);
   }
 
   function startScore() {
     melody();
-    pulse = setInterval(melody, scores[volumeIndex][1] * 1000);
+    pulse = setInterval(melody, scoreFor(scene)[1] * 1000);
   }
 
-  function setScene(index = 0) {
-    if (index === volumeIndex) return;
-    volumeIndex = index;
+  function cue(type) {
+    if (!audible || !context || document.hidden) return;
+    const [tonic] = scoreFor(scene);
+    const notes = type === 'voyage' ? [[0, 0], [7, .28], [12, .64]] : [[0, 0], [7, .26]];
+    for (const [step, offset] of notes) pluck(tonic + step, offset, .033, .95);
+  }
+
+  function setScene(next = 'home') {
+    if (next === scene) return;
+    scene = next;
     phrase = 0;
     if (!playing) return;
     clearInterval(pulse);
     for (const source of scorePlaying) source.stop(context.currentTime + .12);
+    cue('transition');
     startScore();
   }
 
@@ -172,7 +192,7 @@ export function createSound() {
     if (!next && context.state === 'running') sleep = setTimeout(() => void context.suspend().catch(() => {}), 240);
   }
 
-  return { sync, setScene, play(type) {
+  return { sync, setScene, cue, play(type) {
     if (!audible || !context || document.hidden) return;
     for (const note of effects[type] || []) pluck(...note, type === 'turn' || type === 'gate');
   } };

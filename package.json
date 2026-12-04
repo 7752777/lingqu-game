@@ -11,5 +11,8 @@
   },
   "devDependencies": {
     "vite": "^7.2.2"
+  },
+  "dependencies": {
+    "bezier-easing": "2.1.0"
   }
 }

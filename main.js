@@ -2,9 +2,11 @@ import './style.css';
 import landscape from './artwork/scroll.svg';
 import boat from './artwork/boat.svg';
 import { compass, describeBreak, isRightMouseClick } from './board-ui.js';
+import { icon } from './icons.js';
 import { folioArt, folioName } from './landscape.js';
 import { levels } from './levels.js';
 import { learningPage, showQuizResult } from './learning.js';
+import { approach, approachTime, particles, press, reveal } from './motion.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
 import { createSound, readSound, soundKey } from './sound.js';
 import { paintWater } from './water-light.js';
@@ -16,7 +18,7 @@ const opening = document.querySelector('#opening');
 const numeral = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
 const number = (index) => String(index + 1).padStart(2, '0');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const arrow = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>';
+const arrow = icon('arrow');
 const mountain = '<svg viewBox="0 0 32 22" aria-hidden="true"><path d="m1 19 8-11 4 5 7-11L31 19H1Zm11-5 4 5m1-12 3 3 3-3M4 22h25" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.2"/></svg>';
 const key = 'lingqu-scrolls-v1';
 const activeBoards = new Map();
@@ -68,14 +70,14 @@ function header(place) {
     <button class="brand" data-action="home" aria-label="灵渠，返回首页"><span class="seal">靈</span><span>灵渠 <small>山水有脉</small></span></button>
     <span class="mast-region">${place}</span>
     <div class="mast-actions"><details class="sound-menu">
-      <summary>音声</summary>
+      <summary>${icon('sound')}音声</summary>
       <div class="sound-panel"><p class="eyebrow"><i></i> 山水之音</p>
         <div class="sound-row"><button class="secondary" data-action="mute" aria-pressed="${soundSettings.muted}">静音</button><span class="sound-state">${soundSettings.muted ? '已静音' : '已开启'}</span></div>
         <label for="sound-volume">总音量 <span id="sound-value">${soundSettings.volume}%</span></label>
         <input id="sound-volume" type="range" min="0" max="100" value="${soundSettings.volume}">
       </div>
     </details>
-    <button class="text-button catalog" data-action="map"><span class="catalog-mark" aria-hidden="true">▤</span> 关卡图卷</button></div>
+    <button class="text-button catalog" data-action="map">${icon('map')}关卡图卷</button></div>
   </header>`;
 }
 
@@ -97,7 +99,7 @@ function home() {
             <button class="primary" data-action="level" data-index="${next < 0 ? 0 : next}">${played && next >= 0 ? `续开图卷 · ${levels[next].name}` : '启卷引水'} ${arrow}</button>
             <button class="secondary" data-action="map">阅览关卡</button>
           </div>
-          <div class="hero-links"><button class="text-button" data-action="learning">灵渠志</button><button class="text-button" data-action="gallery">史实图鉴</button><button class="text-button" data-action="credits">制作说明</button>
+          <div class="hero-links"><button class="text-button" data-action="learning">${icon('book')}灵渠志</button><button class="text-button" data-action="gallery">${icon('gallery')}史实图鉴</button><button class="text-button" data-action="credits">${icon('info')}制作说明</button>
             ${completed() ? '<button class="text-button" data-action="ending">回看终卷</button>' : ''}</div>
         </div>
         <p class="art-inscription" aria-hidden="true">湘漓山色 <b>秦渠</b></p>
@@ -105,6 +107,8 @@ function home() {
       <div class="colophon"><span>${mountain} 青绿设色 · 水工解谜</span><span>十二卷一渠 <i></i> 湘江至漓江</span><button class="text-button" data-action="opening">回看卷首</button></div>
     </main>
   </div>`;
+  particles(app.querySelector('.hero-paint'), true);
+  reveal(app.querySelectorAll('.hero-actions button, .hero-links button'));
   if (!opened && !reduced.matches) {
     opened = true;
     try {
@@ -116,6 +120,7 @@ function home() {
 }
 
 function showOpening() {
+  sound.setScene('opening');
   opening.innerHTML = `<div class="opening-frame">
     <img class="opening-paint" src="${folioArt(11)}" alt="">
     <div class="opening-slip"><span class="eyebrow"><i></i> 桂北 · 湘漓之间</span><h2 id="opening-title">一渠越岭</h2><p>十二卷山水，一条粮船走过的路。</p></div>
@@ -128,7 +133,10 @@ function showOpening() {
   });
 }
 
-opening.addEventListener('close', () => app.querySelector('.hero-actions .primary')?.focus({ preventScroll: true }));
+opening.addEventListener('close', () => {
+  if (currentView === 'home' && !opening.open) sound.setScene('home');
+  app.querySelector('.hero-actions .primary')?.focus({ preventScroll: true });
+});
 reduced.addEventListener('change', () => { if (reduced.matches && opening.open) opening.close(); });
 function map() {
   clearRun();
@@ -142,11 +150,12 @@ function map() {
           <img class="leaf-paint" src="${folioArt(index)}" alt="">
           <span class="chapter-no">${number(index)}</span>
           <span class="chapter-title"><small>${level.region}</small><strong>${level.name}</strong></span>
-          <span class="chapter-end">${unlocked(index) ? (best[index] ? score(best[index]) : arrow) : '◆ 未启'}</span>
+          <span class="chapter-end">${unlocked(index) ? (best[index] ? score(best[index]) : arrow) : `${icon('lock')}未启`}</span>
         </button>`).join('')}</div>
       <p class="map-note">通关即可揭开下一卷；已经解锁的图卷可随时重玩。 <button class="text-button" data-action="gallery">阅览史实图鉴 →</button></p>
     </main>
   </div>`;
+  reveal(app.querySelectorAll('.album-leaf'));
 }
 
 function gallery() {
@@ -282,7 +291,7 @@ function play(index, reset = false) {
   if (!unlocked(index) || !levels[index]) return;
   clearRun();
   const level = levels[index];
-  run = { level, index, state: start(level), readyAt: performance.now() + 350 };
+  run = { level, index, state: start(level), readyAt: performance.now() + (reduced.matches || reset ? 350 : approachTime) };
   if (reset) clearSaved(index);
   else {
     try {
@@ -298,27 +307,40 @@ function play(index, reset = false) {
   const { width, height, name, hint, region, tide, north, allocation, limit, par } = level;
   app.innerHTML = `<div class="site">
     ${header(region)}
-    <main class="play">
-      <aside class="play-info">
-        <div class="volume-vista" aria-hidden="true"><img src="${folioArt(index)}" alt=""><span>${folioName(index)}</span></div>
+    <main class="play play-stage${tide ? ' advanced' : ''}">
+      <img class="stage-vista" src="${folioArt(index)}" alt="">
+      <header class="play-hud">
+        <div class="hud-title">
         <p class="eyebrow"><i></i> 第${numeral[index]}卷 <span>／</span> ${region}</p>
         <h1>${name}</h1>
-        <p class="chapter-copy">${hint}</p>
+        </div>
+        <div class="objectives">${icon('goal')}<div><p>湘江 → 漓江 <i id="south-dot"></i><span id="south-state"></span></p>
+          ${north === undefined ? '' : '<p>湘江 → 北渠 <i id="north-dot"></i><span id="north-state"></span></p>'}</div></div>
         <div class="metrics"><div><span>已用步数</span><strong id="moves">0</strong>${limit === undefined ? '' : `<small> / ${limit}</small>`}</div>
           <div><span>三星目标</span><strong>${par}</strong><small> 步</small></div></div>
-        <div class="fail-notice" id="fail-notice" hidden><strong>步数已用尽</strong><span>水路未通</span><button class="primary" data-action="retry">重开此卷 ${arrow}</button></div>
-        <div class="objectives"><p><i id="south-dot"></i> 湘江 → 漓江 <span id="south-state"></span></p>
-          ${north === undefined ? '' : '<p><i id="north-dot"></i> 湘江 → 北渠 <span id="north-state"></span></p>'}</div>
-        ${allocation === undefined ? '' : '<div class="division"><div><strong id="division-value"></strong><div id="division-meter" aria-hidden="true"></div></div><button class="text-button" data-action="divide" aria-describedby="division-value">调分水板</button></div>'}
-        ${tide ? '<div class="tide"><div><span id="water-text"></span><small id="tide-next"></small></div><div id="tide-meter"></div><button class="text-button" data-action="wait">候水 · 走一刻 →</button></div>' : ''}
-        <div class="play-controls"><button class="secondary" data-action="retry">重开此卷</button>
-          <button class="secondary" data-action="undo" disabled>撤销一步</button>
-          <button class="secondary read-fact" data-action="fact" hidden>重阅史实</button></div>
-      </aside>
+      </header>
       <div class="board-panel" style="--ratio:${width / height}">
-        <div class="board-caption"><span>${mountain} 湘漓水图</span><span id="report" role="status" aria-live="polite"></span><button class="text-button hint-button" data-action="hint" aria-pressed="false">提示断流</button></div>
+        <div class="board-caption"><span>${mountain} 湘漓水图</span><span id="report" role="status" aria-live="polite"></span></div>
+        <div class="fail-notice" id="fail-notice" hidden><strong>步数已用尽</strong><span>水路未通</span><button class="primary" data-action="retry">${icon('reset')}重开此卷</button></div>
         <div class="board-shell"><div class="board" id="board" style="--columns:${width};--rows:${height}"></div></div>
-        <div class="board-footer"><span class="legend">${legend(level)}</span></div>
+      </div>
+      <div class="stage-actions" aria-label="本卷操作">
+        <details class="tool-drawer" name="water-tools">
+          <summary>${icon('guide')}${index < 2 ? '指南' : '水图指南'}</summary>
+          <div class="drawer-content"><h2>循水寻路</h2><p class="chapter-copy">${hint}</p>
+            <button class="secondary hint-button" data-action="hint" aria-pressed="false">${icon('goal')}提示断流</button>
+            ${index >= 2 ? `<div class="board-footer"><span class="legend">${legend(level)}</span></div>` : ''}
+            <button class="text-button" data-action="retry">${icon('reset')}重开此卷</button>
+          </div>
+        </details>
+        ${tide ? `<details class="tool-drawer" name="water-tools">
+          <summary>${icon('water')}水工调度</summary>
+          <div class="drawer-content"><h2>水工调度</h2>
+        ${allocation === undefined ? '' : '<div class="division"><div><strong id="division-value"></strong><div id="division-meter" aria-hidden="true"></div></div><button class="text-button" data-action="divide" aria-describedby="division-value">调分水板</button></div>'}
+        <div class="tide"><div><span id="water-text"></span><small id="tide-next"></small></div><div id="tide-meter"></div><button class="text-button" data-action="wait">候水 · 走一刻 ${arrow}</button></div>
+          </div></details>` : ''}
+        <button class="secondary" data-action="undo" disabled>${icon('undo')}撤销</button>
+        <button class="secondary read-fact" data-action="fact" hidden>${icon('book')}重阅史实</button>
       </div>
     </main>
   </div>`;
@@ -343,6 +365,10 @@ function play(index, reset = false) {
     <linearGradient id="stone-bed" x2="100%" y2="100%"><stop stop-color="#a9a984"/><stop offset=".6" stop-color="#989177"/><stop offset="1" stop-color="#7b8466"/></linearGradient>
   </defs></svg><canvas class="water-light" aria-hidden="true"></canvas>`);
   run.water = paintWater(board.querySelector('.water-light'), width, height, reduced);
+  run.burst = particles(board);
+  const stage = app.querySelector('.play-stage');
+  particles(stage, true);
+  if (!reset) approach(stage);
   renderBoard();
 }
 
@@ -420,7 +446,14 @@ function finish(status) {
   best[index] = Math.max(best[index] || 0, status.stars);
   try { localStorage.setItem(key, JSON.stringify(best)); } catch {}
   const board = document.querySelector('#board');
+  const drawer = app.querySelector('.tool-drawer[open]');
+  if (drawer) {
+    drawer.open = false;
+    drawer.querySelector('summary').focus({ preventScroll: true });
+  }
   board.classList.add('surge');
+  current.burst('ink', 50, 50, 16);
+  sound.cue('voyage');
   const route = status.route.map((cell) => [cell % level.width + .5, Math.floor(cell / level.width) + .5]);
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   overlay.setAttribute('class', 'voyage');
@@ -482,7 +515,7 @@ function openFact(index = run?.index, galleryCard = false) {
   const next = levels[index + 1];
   modalReturn = galleryCard ? document.activeElement : app.querySelector('[data-action=fact]');
   fact.innerHTML = `<article class="fact-card${galleryCard ? '' : ' victory-card'}">
-    <button class="fact-close" data-action="close-fact" aria-label="关闭史实卡">×</button>
+    <button class="fact-close" data-action="close-fact" aria-label="关闭史实卡">${icon('close')}</button>
     <div class="fact-scroll"><div class="fact-art"><img src="${folioArt(index)}" alt="">
       <span class="fact-seal">通<br>漕</span>
       <span class="fact-art-caption">一舟已越岭</span>
@@ -504,12 +537,22 @@ function take(cell, direction) {
   const next = act(run.level, run.state, cell, direction);
   if (next === run.state) return;
   const before = inspect(run.level, run.state);
+  if (typeof cell === 'number') press(run.cells[cell]);
   run.previous = run.state;
   run.state = next;
   run.showHint = false;
   sound.play(next.tiles[cell]?.kind === 'gate' || cell === 'divide' ? 'gate' : 'turn');
   const status = renderBoard();
-  if ((!before.southReady && status.southReady) || (!before.northReady && status.northReady)) sound.play('connect');
+  const outlets = [
+    !before.southReady && status.southReady && run.level.destination,
+    !before.northReady && status.northReady && run.level.north,
+  ].filter(Number.isInteger);
+  if (outlets.length) {
+    sound.play('connect');
+    for (const outlet of outlets) run.burst('splash',
+      (outlet % run.level.width + .5) / run.level.width * 100,
+      (Math.floor(outlet / run.level.width) + .5) / run.level.height * 100, 9);
+  }
   if (status.won) finish(status);
   else saveRun();
   if (status.lost) app.querySelector('.fail-notice button').focus({ preventScroll: true });
@@ -519,7 +562,7 @@ function route() {
   if (opening.open) opening.close();
   const [view, value] = location.hash.slice(1).split('/');
   currentView = view || 'home';
-  sound.setScene(view === 'level' && unlocked(Number(value)) && levels[value] ? Number(value) : 0);
+  sound.setScene(view === 'level' && unlocked(Number(value)) && levels[value] ? Number(value) : currentView);
   if (view === 'level' && unlocked(Number(value)) && levels[value]) play(Number(value));
   else if (view === 'map') map();
   else if (view === 'gallery') gallery();
@@ -547,6 +590,7 @@ document.addEventListener('click', (event) => {
   if (menu && !menu.contains(event.target)) menu.open = false;
   const button = event.target.closest('button');
   if (!button || button.disabled) return;
+  if (button.dataset.action) press(button);
   switch (button.dataset.action) {
     case 'home': case 'map': case 'gallery': case 'credits': case 'ending': case 'learning': go(button.dataset.action); break;
     case 'opening': showOpening(); break;
@@ -559,6 +603,11 @@ document.addEventListener('click', (event) => {
     case 'hint':
       run.showHint = !run.showHint;
       renderBoard();
+      if (run.showHint) {
+        const drawer = button.closest('details');
+        drawer.open = false;
+        drawer.querySelector('summary').focus({ preventScroll: true });
+      }
       break;
     case 'undo':
       if (run?.previous) {
@@ -595,6 +644,11 @@ app.addEventListener('submit', (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
+  const drawer = event.target.closest('.tool-drawer[open]');
+  if (drawer) {
+    drawer.open = false;
+    drawer.querySelector('summary').focus();
+  }
   const menu = event.target.closest('.sound-menu[open]');
   if (menu) {
     menu.open = false;
