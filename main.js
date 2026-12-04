@@ -1,6 +1,7 @@
 import './style.css';
 import landscape from './artwork/scroll.svg';
 import boat from './artwork/boat.svg';
+import { isRightMouseClick } from './board-ui.js';
 import { levels } from './levels.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
 import disclosure from './docs/AI使用说明.md?raw';
@@ -507,7 +508,7 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('contextmenu', (event) => {
   const tile = event.target.closest('.tile-canal, .tile-split');
-  if (!tile || tile.disabled) return;
+  if (!tile || tile.disabled || !isRightMouseClick(event)) return;
   event.preventDefault();
   take(Number(tile.dataset.cell), -1);
 });
