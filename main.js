@@ -1,7 +1,7 @@
 import './style.css';
 import landscape from './artwork/scroll.svg';
 import boat from './artwork/boat.svg';
-import { isRightMouseClick } from './board-ui.js';
+import { compass, describeBreak, isRightMouseClick } from './board-ui.js';
 import { levels } from './levels.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
 import disclosure from './docs/AI使用说明.md?raw';
@@ -180,7 +180,6 @@ function ending() {
 }
 
 const edges = ['50 0', '100 50', '50 100', '0 50'];
-const compass = ['北', '东', '南', '西'];
 const labels = { canal: '石渠', gate: '陡门', tide: '水候门', split: '铧嘴', source: '湘江', destination: '漓江', north: '北渠' };
 const legendNames = { water: '水脉', land: '山地', ...labels };
 const legendKinds = ['water', 'canal', 'gate', 'tide', 'split', 'source', 'destination', 'north', 'land'];
@@ -284,7 +283,7 @@ function play(index, reset = false) {
           <button class="secondary read-fact" data-action="fact" hidden>重阅史实</button></div>
       </aside>
       <div class="board-panel" style="--ratio:${width / height}">
-        <div class="board-caption"><span>${mountain} 湘漓水图</span><span id="report" role="status"></span><button class="text-button hint-button" data-action="hint" aria-pressed="false">提示断流</button></div>
+        <div class="board-caption"><span>${mountain} 湘漓水图</span><span id="report" role="status" aria-live="polite"></span><button class="text-button hint-button" data-action="hint" aria-pressed="false">提示断流</button></div>
         <div class="board-shell"><div class="board" id="board" style="--columns:${width};--rows:${height}"></div></div>
         <div class="board-footer"><span class="legend">${legend(level)}</span></div>
       </div>
@@ -358,7 +357,8 @@ function renderBoard() {
       `<i class="${phases.includes(i) ? 'high' : ''} ${i === phase ? 'current-phase' : ''}"></i>`).join('');
     app.querySelector('[data-action=wait]').disabled = won || lost;
   }
-  update('report', won ? '水路已通 · 粮舟起航' : lost ? '水路未通 · 步数已用尽' : run.showHint ? '朱印标出第一处断流' : '点石转渠，循水寻路');
+  update('report', won ? '水路已通 · 粮舟起航' : lost ? '水路未通 · 步数已用尽'
+    : run.showHint && gap ? describeBreak(gap, level.width) : '点石转渠，循水寻路');
   return status;
 }
 
