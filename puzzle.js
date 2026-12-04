@@ -4,6 +4,7 @@ const steps = [
   { letter: 'D', row: 1, col: 0 },
   { letter: 'L', row: 0, col: -1 },
 ];
+const shares = [5, 3, 7];
 
 export function rotate(mask, direction = 1) {
   return direction < 0 ? (mask >> 1) | ((mask & 1) << 3) : ((mask << 1) & 15) | (mask >> 3);
@@ -62,7 +63,9 @@ export function buildLevel(spec) {
     if (tiles[cell].kind !== 'land') throw new Error(spec.name);
     tiles[cell] = { kind: 'canal', mask };
   }
-  let par = (spec.gates?.length ?? 0) + (spec.branchGates?.length ?? 0);
+  const allocation = spec.allocation;
+  if (allocation !== undefined && (!branches.length || !shares.includes(allocation) || allocation === shares[0])) throw new Error(spec.name);
+  let par = (spec.gates?.length ?? 0) + (spec.branchGates?.length ?? 0) + (allocation === undefined ? 0 : shares.indexOf(allocation));
   for (const [cell, turns] of twists) {
     const tile = tiles[cell];
     const solution = tile.mask;
@@ -97,11 +100,13 @@ export function start(level) {
   return {
     tiles: level.tiles.map((tile) => ({ ...tile, open: false })),
     turn: 0,
+    ...(level.allocation === undefined ? {} : { southShare: shares[0] }),
   };
 }
 
 export function packBoard(state) {
-  return { turn: state.turn, cells: state.tiles.map(({ mask, open }) => mask | (open ? 16 : 0)) };
+  return { turn: state.turn, cells: state.tiles.map(({ mask, open }) => mask | (open ? 16 : 0)),
+    ...(state.southShare === undefined ? {} : { southShare: state.southShare }) };
 }
 
 export function restoreBoard(level, saved) {
@@ -109,6 +114,10 @@ export function restoreBoard(level, saved) {
     || !Number.isSafeInteger(saved.turn) || saved.turn < 0 || saved.turn > (level.limit ?? Infinity)) return;
   const state = start(level);
   state.turn = saved.turn;
+  if (level.allocation !== undefined) {
+    if (!shares.includes(saved.southShare)) return;
+    state.southShare = saved.southShare;
+  } else if (saved.southShare !== undefined) return;
   for (const [index, tile] of state.tiles.entries()) {
     const code = saved.cells[index];
     if (!Number.isInteger(code) || code < 0 || code > 31 || (code & 16 && tile.kind !== 'gate')) return;
@@ -173,13 +182,14 @@ export function inspect(level, state) {
       wet.set(cell, wet.get(cell) | out);
     }
   }
-  const won = previous.has(destination) && (north === undefined || previous.has(north));
+  const allocationReady = level.allocation === undefined || state.southShare === level.allocation;
+  const won = previous.has(destination) && (north === undefined || previous.has(north)) && allocationReady;
   const route = [];
   if (won) {
     for (let cell = destination; cell !== undefined; cell = previous.get(cell)) route.unshift(cell);
   }
   return {
-    wet, incoming, high, won, route, gap: won ? undefined : gap,
+    wet, incoming, high, won, route, gap: won ? undefined : gap, allocationReady,
     southReady: previous.has(destination),
     northReady: previous.has(north),
     lost: !won && limit !== undefined && turn >= limit,
@@ -191,6 +201,8 @@ export function act(level, state, cell, direction = 1) {
   const status = inspect(level, state);
   if (status.won || status.lost) return state;
   if (cell === 'wait') return level.tide ? { ...state, turn: state.turn + 1 } : state;
+  if (cell === 'divide') return level.allocation === undefined ? state
+    : { ...state, southShare: shares[(shares.indexOf(state.southShare) + 1) % shares.length], turn: state.turn + 1 };
   const tile = state.tiles[cell];
   let next;
   if (tile?.kind === 'gate') next = { ...tile, open: !tile.open };
@@ -198,5 +210,5 @@ export function act(level, state, cell, direction = 1) {
   else return state;
   const tiles = state.tiles.slice();
   tiles[cell] = next;
-  return { tiles, turn: state.turn + 1 };
+  return { ...state, tiles, turn: state.turn + 1 };
 }
