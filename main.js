@@ -1,8 +1,10 @@
 import './style.css';
 import landscape from './artwork/scroll.svg';
 import boat from './artwork/boat.svg';
+import { compass, describeBreak, isRightMouseClick } from './board-ui.js';
 import { levels } from './levels.js';
-import { act, inspect, start } from './puzzle.js';
+import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
+import disclosure from './docs/AI使用说明.md?raw';
 
 const app = document.querySelector('#app');
 const fact = document.querySelector('#fact');
@@ -12,8 +14,12 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const arrow = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>';
 const mountain = '<svg viewBox="0 0 32 22" aria-hidden="true"><path d="m1 19 8-11 4 5 7-11L31 19H1Zm11-5 4 5m1-12 3 3 3-3M4 22h25" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.2"/></svg>';
 const key = 'lingqu-scrolls-v1';
+const audioKey = 'lingqu-audio-v1';
+const activeBoards = new Map();
 let best = {};
+let audioOn = false;
 try {
+  audioOn = localStorage.getItem(audioKey) === 'on';
   const data = JSON.parse(localStorage.getItem(key));
   if (data && typeof data === 'object') {
     best = Object.fromEntries(Object.entries(data).filter(([chapter, stars]) =>
@@ -22,8 +28,40 @@ try {
 } catch {}
 let run;
 let animation = 0;
+let audioContext;
+let modalReturn;
+let currentView;
+
+function chime(type) {
+  if (!audioOn) return;
+  try {
+    audioContext ||= new AudioContext();
+    if (audioContext.state !== 'running') void audioContext.resume().catch(() => {});
+    const now = audioContext.currentTime;
+    const notes = type === 'win' ? [392, 523, 659] : type === 'gate' ? [260, 350] : [440];
+    notes.forEach((frequency, index) => {
+      const time = now + index * .10;
+      const tone = audioContext.createOscillator();
+      const volume = audioContext.createGain();
+      tone.type = 'sine';
+      tone.frequency.setValueAtTime(frequency, time);
+      tone.frequency.exponentialRampToValueAtTime(frequency * .7, time + .16);
+      volume.gain.setValueAtTime(.0001, time);
+      volume.gain.exponentialRampToValueAtTime(.045, time + .018);
+      volume.gain.exponentialRampToValueAtTime(.0001, time + .20);
+      tone.connect(volume).connect(audioContext.destination);
+      tone.start(time);
+      tone.stop(time + .21);
+    });
+  } catch {}
+}
+
+function audioButton() {
+  return `音效${audioOn ? '开' : '关'}`;
+}
 
 const unlocked = (index) => index === 0 || Boolean(best[index - 1] || best[index]);
+const completed = () => Boolean(best[levels.length - 1]);
 const score = (stars) => '<span class="stars" aria-hidden="true">' +
   Array.from({ length: 3 }, (_, index) => `<i class="${index < stars ? 'earned' : ''}">${index < stars ? '✦' : '✧'}</i>`).join('') +
   '</span>';
@@ -38,7 +76,8 @@ function header(place) {
   return `<header class="mast">
     <button class="brand" data-action="home" aria-label="灵渠，返回首页"><span class="seal">靈</span><span>灵渠 <small>山水有脉</small></span></button>
     <span class="mast-region">${place}</span>
-    <button class="text-button catalog" data-action="map"><span class="catalog-mark" aria-hidden="true">▤</span> 关卡图卷</button>
+    <div class="mast-actions"><button class="text-button audio-setting" data-action="audio" aria-pressed="${audioOn}">${audioButton()}</button>
+    <button class="text-button catalog" data-action="map"><span class="catalog-mark" aria-hidden="true">▤</span> 关卡图卷</button></div>
   </header>`;
 }
 
@@ -57,9 +96,11 @@ function home() {
           <p class="subtitle">山水有脉</p>
           <p class="intro">一渠分两水，一舟越千山。<br>转石启门，引湘入漓，铺开一幅可玩的青绿山水。</p>
           <div class="hero-actions">
-            <button class="primary" data-action="level" data-index="${next < 0 ? 0 : next}">${played && next >= 0 ? '续开图卷' : '启卷引水'} ${arrow}</button>
+            <button class="primary" data-action="level" data-index="${next < 0 ? 0 : next}">${played && next >= 0 ? `续开图卷 · ${levels[next].name}` : '启卷引水'} ${arrow}</button>
             <button class="secondary" data-action="map">阅览关卡</button>
           </div>
+          <div class="hero-links"><button class="text-button" data-action="credits">制作说明</button><button class="text-button" data-action="gallery">史实图鉴</button>
+            ${completed() ? '<button class="text-button" data-action="ending">回看终卷</button>' : ''}</div>
         </div>
         <p class="art-inscription" aria-hidden="true">湘漓山色 <b>秦渠</b></p>
       </section>
@@ -79,16 +120,74 @@ function map() {
         <button class="chapter-card" data-action="level" data-index="${index}" ${unlocked(index) ? '' : 'disabled'} aria-label="第${numeral[index]}卷，${level.name}，${unlocked(index) ? (best[index] ? `${best[index]}星` : '未通关') : '尚未解锁'}">
           <span class="chapter-no">${number(index)}</span>
           <span class="chapter-title"><small>${level.region}</small><strong>${level.name}</strong></span>
-          <span class="chapter-end">${unlocked(index) ? (best[index] ? score(best[index]) : arrow) : '未启'}</span>
+          <span class="chapter-end">${unlocked(index) ? (best[index] ? score(best[index]) : arrow) : '◆ 未启'}</span>
         </button>`).join('')}</div>
-      <p class="map-note">通关即可揭开下一卷；已经解锁的图卷可随时重玩。</p>
+      <p class="map-note">通关即可揭开下一卷；已经解锁的图卷可随时重玩。 <button class="text-button" data-action="gallery">阅览史实图鉴 →</button></p>
     </main>
   </div>`;
 }
 
+function gallery() {
+  clearRun();
+  const cards = levels.flatMap((level, index) => best[index] ? [`
+    <button class="chapter-card" data-action="gallery-fact" data-index="${index}">
+      <span class="chapter-no">${number(index)}</span><span class="chapter-title"><small>第${numeral[index]}卷</small><strong>${level.factTitle}</strong></span>
+      <span class="chapter-end">${arrow}</span>
+    </button>`] : []).join('');
+  app.innerHTML = `<div class="site">${header('湘漓之间 · 史实图鉴')}
+    <main class="map"><div class="map-heading"><div><p class="eyebrow"><i></i> 一卷一史</p><h1>史实图鉴</h1><p>已收录 ${Object.keys(best).length} / ${levels.length} 张史实卡</p></div></div>
+    ${cards ? `<div class="chapter-grid">${cards}</div>` : '<p class="map-note">每完成一卷，图鉴便收录一张史实卡。</p>'}
+    <button class="secondary page-return" data-action="map">返回图卷</button></main></div>`;
+}
+
+function credits() {
+  clearRun();
+  const [details, process] = disclosure.split('## 过程记录');
+  app.innerHTML = `<div class="site">${header('青绿设色 · 制作说明')}
+    <main class="map disclosure"><p class="eyebrow"><i></i> 制作说明</p><h1>AI 使用声明</h1>
+      <h2>工具与版本</h2><p id="ai-tool"></p><p id="ai-version"></p>
+      <h2>参与环节</h2><ul id="ai-roles"></ul>
+      <h2>过程记录</h2><ol id="ai-process"></ol>
+      <button class="secondary page-return" data-action="${completed() ? 'ending' : 'home'}">${completed() ? '回看终卷' : '返回首页'}</button>
+    </main></div>`;
+  const rows = details.split('\n').filter((line) => line.startsWith('| Devin')).map((line) => line.split('|').map((entry) => entry.trim()));
+  document.querySelector('#ai-tool').textContent = rows[0][1];
+  document.querySelector('#ai-version').textContent = '模型／版本：' + (rows[0][2] || details.split('\n').find((line) => line.startsWith('TODO')));
+  for (const [selector, lines] of [
+    ['#ai-roles', rows.map((row) => row[3])],
+    ['#ai-process', process.trim().split('\n').map((line) => line.replace(/^\d+\. /, ''))],
+  ]) {
+    const list = document.querySelector(selector);
+    for (const text of lines) {
+      const item = document.createElement('li');
+      item.textContent = text;
+      list.append(item);
+    }
+  }
+}
+
+function ending() {
+  clearRun();
+  const total = Object.values(best).reduce((sum, value) => sum + value, 0);
+  app.innerHTML = `<div class="site">${header('十二卷 · 江海同脉')}
+    <main class="map finale"><div class="finale-art"><img src="${landscape}" alt=""><img class="finale-boat" src="${boat}" alt="">
+      <span class="fact-seal">全<br>通</span></div>
+    <p class="eyebrow"><i></i> 终卷已毕</p><h1>江海同脉</h1>
+    <p>湘漓相接，粮舟越岭。已通 ${Object.keys(best).length} / ${levels.length} 卷，共得 ${total} 星。</p>
+    <div class="fact-actions"><button class="primary" data-action="gallery">阅览史实图鉴 ${arrow}</button>
+      <button class="secondary" data-action="map">返回图卷</button><button class="secondary" data-action="credits">制作说明 · AI 使用声明</button></div>
+    </main></div>`;
+}
+
 const edges = ['50 0', '100 50', '50 100', '0 50'];
-const compass = ['北', '东', '南', '西'];
-const labels = { gate: '斗门', tide: '水候门', split: '铧嘴', source: '湘江', destination: '漓江', north: '北渠' };
+const labels = { canal: '石渠', gate: '陡门', tide: '水候门', split: '铧嘴', source: '湘江', destination: '漓江', north: '北渠' };
+const legendNames = { water: '水脉', land: '山地', ...labels };
+const legendKinds = ['water', 'canal', 'gate', 'tide', 'split', 'source', 'destination', 'north', 'land'];
+function legend(level) {
+  const kinds = tileKinds(level);
+  return legendKinds.filter((kind) => kind === 'water' || kinds.has(kind))
+    .map((kind) => `<span><i class="legend-${kind}"></i>${legendNames[kind]}</span>`).join('');
+}
 const landmarks = {
   source: '<path d="M35 45q7-6 15 0t15 0m-30 8q7-6 15 0t15 0m-23 8q6-4 13 0" />',
   destination: '<path d="M34 47 50 36l16 11M39 48v13m22-13v13m-27 1h32M46 60V49h8v11" />',
@@ -116,25 +215,55 @@ function gateGraphic(tile, high) {
   </g>`;
 }
 
-function drawTile(tile, i, city, high) {
+function drawTile(tile, i, city, high, gap, entry) {
   const { kind, mask } = tile;
-  const mark = labels[kind];
+  const mark = kind !== 'canal' && labels[kind];
   const gate = kind === 'gate' || kind === 'tide';
   return `<svg viewBox="0 0 100 100" aria-hidden="true">
     <g class="terrain terrain-${(i * 17 + Math.floor(i / 5)) % 5}">${contour[(i * 17 + Math.floor(i / 5)) % 5]}</g>
     ${mask ? `<path class="bank" d="${channels(mask)}"/><path class="stone" d="${channels(mask)}"/><path class="dry" d="${channels(mask)}"/>` : ''}
-    ${city ? `<path class="wet" d="${channels(city)}"/><path class="current" d="${channels(city)}"/>` : ''}
+    ${city ? `<path class="wet" d="${channels(city)}"/><path class="current" d="${entry ? `M${edges[Math.log2(entry)]} 50 50 ` : ''}${channels(city & ~entry)}"/>` : ''}
     ${landmarks[kind] ? `<g class="landmark ${city ? 'linked' : ''}"><circle cx="50" cy="50" r="20"/>${landmarks[kind]}</g>` : ''}
     ${gate ? gateGraphic(tile, high) : ''}
     ${kind === 'split' ? '<path class="split-drawing" d="M50 40l9 10-9 10-9-10Z"/>' : ''}
-  </svg>${mark ? `<span class="tile-label">${mark}</span>` : ''}`;
+    ${gap === undefined ? '' : `<g class="break-mark" transform="rotate(${gap * 90} 50 50)"><path d="M41 14 50 6l9 8" /></g>`}
+  </svg>${mark ? `<span class="tile-label" data-corner="${!(mask & 4) ? 'bottom' : !(mask & 1) ? 'top' : 'corner'}">${mark}${gate ? `<b>${(kind === 'tide' ? high : tile.open) ? '开' : '闭'}</b>` : ''}</span>` : ''}`;
 }
 
-function play(index) {
+function savedKey(index) {
+  return `lingqu-board-v1-${index}`;
+}
+
+function saveRun() {
+  const saved = { board: packBoard(run.state), previous: run.previous ? packBoard(run.previous) : null };
+  activeBoards.set(run.index, saved);
+  try {
+    localStorage.setItem(savedKey(run.index), JSON.stringify(saved));
+  } catch {}
+}
+
+function clearSaved(index) {
+  activeBoards.delete(index);
+  try { localStorage.removeItem(savedKey(index)); } catch {}
+}
+
+function play(index, reset = false) {
   if (!unlocked(index) || !levels[index]) return;
   clearRun();
   const level = levels[index];
-  run = { level, index, state: start(level) };
+  run = { level, index, state: start(level), readyAt: performance.now() + 350 };
+  if (reset) clearSaved(index);
+  else {
+    try {
+      const saved = activeBoards.get(index) ?? JSON.parse(localStorage.getItem(savedKey(index)));
+      const active = restoreBoard(level, saved?.board);
+      if (active) {
+        run.state = active;
+        const previous = restoreBoard(level, saved?.previous);
+        if (previous?.turn === active.turn - 1) run.previous = previous;
+      }
+    } catch {}
+  }
   const { width, height, name, hint, region, tide, north, limit, par } = level;
   app.innerHTML = `<div class="site">
     ${header(region)}
@@ -145,16 +274,18 @@ function play(index) {
         <p class="chapter-copy">${hint}</p>
         <div class="metrics"><div><span>已用步数</span><strong id="moves">0</strong>${limit === undefined ? '' : `<small> / ${limit}</small>`}</div>
           <div><span>三星目标</span><strong>${par}</strong><small> 步</small></div></div>
+        <div class="fail-notice" id="fail-notice" hidden><strong>步数已用尽</strong><span>水路未通</span><button class="primary" data-action="retry">重开此卷 ${arrow}</button></div>
         <div class="objectives"><p><i id="south-dot"></i> 湘江 → 漓江 <span id="south-state"></span></p>
           ${north === undefined ? '' : '<p><i id="north-dot"></i> 湘江 → 北渠 <span id="north-state"></span></p>'}</div>
         ${tide ? '<div class="tide"><div><span id="water-text"></span><small id="tide-next"></small></div><div id="tide-meter"></div><button class="text-button" data-action="wait">候水 · 走一刻 →</button></div>' : ''}
         <div class="play-controls"><button class="secondary" data-action="retry">重开此卷</button>
+          <button class="secondary" data-action="undo" disabled>撤销一步</button>
           <button class="secondary read-fact" data-action="fact" hidden>重阅史实</button></div>
       </aside>
-      <div class="board-panel">
-        <div class="board-caption"><span>${mountain} 湘漓水图</span><span>卷 ${number(index)} <i></i> ${width} × ${height}</span></div>
+      <div class="board-panel" style="--ratio:${width / height}">
+        <div class="board-caption"><span>${mountain} 湘漓水图</span><span id="report" role="status" aria-live="polite"></span><button class="text-button hint-button" data-action="hint" aria-pressed="false">提示断流</button></div>
         <div class="board-shell"><div class="board" id="board" style="--columns:${width};--rows:${height}"></div></div>
-        <div class="board-footer"><span class="legend"><i></i> 水脉 <i></i> 石渠 ${index >= 2 ? '<i></i> 斗门' : ''}</span><span id="report" role="status"></span></div>
+        <div class="board-footer"><span class="legend">${legend(level)}</span></div>
       </div>
     </main>
   </div>`;
@@ -176,7 +307,7 @@ function play(index) {
 function renderBoard() {
   const { level, state, cells } = run;
   const status = inspect(level, state);
-  const { wet, high, won, lost, southReady, northReady } = status;
+  const { wet, incoming, high, won, lost, southReady, northReady, gap } = status;
   const update = (id, value) => {
     const field = document.getElementById(id);
     if (field.textContent !== String(value)) field.textContent = value;
@@ -184,10 +315,18 @@ function renderBoard() {
   for (const [i, tile] of state.tiles.entries()) {
     const mask = wet.get(i) || (i === level.source ? tile.mask : 0);
     const element = cells[i];
-    const signature = `${tile.mask}:${mask}:${tile.open}:${tile.kind === 'tide' && high}`;
+    const broken = (run.showHint || lost) && gap?.cell === i ? gap.dir : undefined;
+    const oldWet = Number(element.dataset.wet);
+    const entry = incoming.get(i) ?? 0;
+    const signature = `${tile.mask}:${mask}:${tile.open}:${tile.kind === 'tide' && high}:${broken}:${entry}`;
     if (element.dataset.signature !== signature) {
       element.dataset.signature = signature;
-      element.innerHTML = drawTile(tile, i, mask, high);
+      element.innerHTML = drawTile(tile, i, mask, high, broken, entry);
+      element.dataset.wet = mask;
+      if (Number.isFinite(oldWet) && (mask & ~oldWet)) {
+        element.querySelector('.wet')?.animate([{ stroke: '#a6d8bb' }, { stroke: '#3f8a80' }], { duration: reduced.matches ? 0 : 450 });
+        element.querySelector('.current')?.animate([{ strokeDashoffset: '32' }, { strokeDashoffset: '0' }], { duration: reduced.matches ? 0 : 450 });
+      }
     }
     if (element.tagName === 'BUTTON') {
       element.disabled = won || lost;
@@ -197,6 +336,11 @@ function renderBoard() {
     }
   }
   update('moves', state.turn);
+  document.getElementById('fail-notice').hidden = !lost;
+  app.querySelector('[data-action=undo]').disabled = !run.previous || won;
+  const hint = app.querySelector('[data-action=hint]');
+  hint.disabled = !gap || won || lost;
+  hint.setAttribute('aria-pressed', Boolean(run.showHint));
   const objective = (branch, connected) => {
     document.getElementById(`${branch}-dot`).classList.toggle('ready', connected);
     update(`${branch}-state`, connected ? '已通' : '未通');
@@ -208,21 +352,24 @@ function renderBoard() {
     const phase = state.turn % period;
     const until = Array.from({ length: period }, (_, i) => i).find((i) => phases.includes((phase + i) % period));
     update('water-text', high ? '高水 · 水候门开' : '低水 · 水候门闭');
-    update('tide-next', high ? '宜行舟' : `${until} 刻后涨水`);
+    update('tide-next', lost ? '本卷已止' : high ? '宜行舟' : `${until} 刻后涨水`);
     document.getElementById('tide-meter').innerHTML = Array.from({ length: period }, (_, i) =>
       `<i class="${phases.includes(i) ? 'high' : ''} ${i === phase ? 'current-phase' : ''}"></i>`).join('');
     app.querySelector('[data-action=wait]').disabled = won || lost;
   }
-  update('report', won ? '水路已通 · 粮舟起航' : lost ? '步数已用尽 · 可重开此卷' : '点石转渠，循水寻路');
+  update('report', won ? '水路已通 · 粮舟起航' : lost ? '水路未通 · 步数已用尽'
+    : run.showHint && gap ? describeBreak(gap, level.width) : '点石转渠，循水寻路');
   return status;
 }
 
 function finish(status) {
   const current = run;
   const { level, index } = current;
+  clearSaved(index);
   best[index] = Math.max(best[index] || 0, status.stars);
   try { localStorage.setItem(key, JSON.stringify(best)); } catch {}
   const board = document.querySelector('#board');
+  board.classList.add('surge');
   const route = status.route.map((cell) => [cell % level.width + .5, Math.floor(cell / level.width) + .5]);
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   overlay.setAttribute('class', 'voyage');
@@ -232,72 +379,158 @@ function finish(status) {
   board.append(overlay);
   const path = overlay.querySelector('path');
   const vessel = overlay.querySelector('image');
+  vessel.style.visibility = 'hidden';
   const length = path.getTotalLength();
   const startAt = performance.now();
+  const surge = reduced.matches ? 0 : 320;
   const duration = reduced.matches ? 0 : Math.min(2200, 750 + route.length * 95);
   function sail(now) {
     if (run !== current) return;
-    const step = duration ? Math.min(1, (now - startAt) / duration) : 1;
+    const elapsed = now - startAt;
+    if (elapsed < surge) {
+      animation = requestAnimationFrame(sail);
+      return;
+    }
+    vessel.style.visibility = '';
+    const step = duration ? Math.min(1, (elapsed - surge) / duration) : 1;
     const point = path.getPointAtLength(length * step);
     const ahead = path.getPointAtLength(Math.min(length * step + .02, length));
     const behind = path.getPointAtLength(Math.max(length * step - .02, 0));
     const bearing = Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180 / Math.PI;
     vessel.setAttribute('transform', `translate(${point.x} ${point.y}) rotate(${bearing})`);
-    if (step < 1) animation = requestAnimationFrame(sail);
+    if (step < 1 || elapsed < surge + duration + (reduced.matches ? 0 : 200)) animation = requestAnimationFrame(sail);
     else {
       app.querySelector('[data-action=fact]').hidden = false;
+      chime('win');
       openFact();
     }
   }
   animation = requestAnimationFrame(sail);
 }
 
-function openFact() {
-  const { level, state, index } = run;
-  const { won, stars } = inspect(level, state);
-  if (!won || fact.open) return;
+function openFact(index = run?.index, galleryCard = false) {
+  const level = levels[index];
+  if (!level || !best[index] || fact.open) return;
+  const turn = galleryCard ? null : run.state.turn;
+  const stars = galleryCard ? best[index] : inspect(level, run.state).stars;
+  const next = levels[index + 1];
+  modalReturn = galleryCard ? document.activeElement : app.querySelector('[data-action=fact]');
   fact.innerHTML = `<article class="fact-card">
-    <div class="fact-art" style="--landscape:url('${landscape}')">
-      <span class="fact-seal">通<br>漕</span><button class="fact-close" data-action="close-fact" aria-label="关闭史实卡">×</button>
+    <button class="fact-close" data-action="close-fact" aria-label="关闭史实卡">×</button>
+    <div class="fact-scroll"><div class="fact-art"><img src="${landscape}" alt="">
+      <span class="fact-seal">通<br>漕</span>
       <span class="fact-art-caption">一舟已越岭</span>
     </div>
     <div class="fact-body">
-      <div class="fact-kicker"><span class="eyebrow"><i></i> 史实卡 · 第${numeral[index]}卷</span><span aria-label="${stars}星，用时${state.turn}步">${score(stars)} <small>${state.turn} 步</small></span></div>
+      <div class="fact-kicker"><span class="eyebrow"><i></i> 史实卡 · 第${numeral[index]}卷</span><span aria-label="${stars}星${turn === null ? '' : `，用时${turn}步`}">${score(stars)} ${turn === null ? '' : `<small>${turn} 步</small>`}</span></div>
       <h2 id="fact-title">${level.factTitle}</h2><p>${level.fact}</p>
-      <div class="fact-actions"><button class="secondary" data-action="map">返回图卷</button>
-      <button class="primary" data-action="${index + 1 === levels.length ? 'home' : 'level'}" data-index="${index + 1}">${index + 1 === levels.length ? '收卷归航' : '启下一卷'} ${arrow}</button></div>
-    </div>
+      <p class="fact-source">史料：<a href="${level.citation.url}" target="_blank" rel="noopener noreferrer">${level.citation.title}</a></p>
+    </div></div>
+    <div class="fact-actions fact-footer">${galleryCard ? '<button class="primary" data-action="close-fact">返回图鉴</button>' :
+      `<button class="secondary" data-action="map">返回图卷</button><button class="primary" data-action="${next ? 'level' : 'ending'}" data-index="${index + 1}">${next ? `续开 · ${next.name}` : '收卷归航'} ${arrow}</button>`}</div>
   </article>`;
   fact.showModal();
+  fact.querySelector('.fact-close').focus({ preventScroll: true });
 }
 
-function take(cell) {
-  if (!run) return;
-  const next = act(run.level, run.state, cell);
+function take(cell, direction) {
+  if (!run || performance.now() < run.readyAt) return;
+  const next = act(run.level, run.state, cell, direction);
   if (next === run.state) return;
+  run.previous = run.state;
   run.state = next;
+  run.showHint = false;
+  chime(next.tiles[cell]?.kind === 'gate' ? 'gate' : 'turn');
   const status = renderBoard();
   if (status.won) finish(status);
+  else saveRun();
+  if (status.lost) app.querySelector('.fail-notice button').focus({ preventScroll: true });
+}
+
+function route() {
+  const [view, value] = location.hash.slice(1).split('/');
+  currentView = view || 'home';
+  if (view === 'level' && unlocked(Number(value)) && levels[value]) play(Number(value));
+  else if (view === 'map') map();
+  else if (view === 'gallery') gallery();
+  else if (view === 'credits') credits();
+  else if (view === 'ending' && completed()) ending();
+  else {
+    currentView = 'home';
+    home();
+  }
+}
+
+function go(view, index) {
+  const hash = view === 'level' ? `#level/${index}` : view === 'home' ? '' : `#${view}`;
+  if (location.hash === hash) return;
+  if (view === 'level' && currentView !== 'map' && currentView !== 'level') history.pushState(null, '', '#map');
+  const replace = currentView === 'level' && (view === 'level' || view === 'ending');
+  history[replace ? 'replaceState' : 'pushState'](view === 'level' ? { levelEntry: true } : null, '', hash || location.pathname + location.search);
+  route();
 }
 
 document.addEventListener('click', (event) => {
   const button = event.target.closest('button');
   if (!button || button.disabled) return;
   switch (button.dataset.action) {
-    case 'home': home(); break;
-    case 'map': map(); break;
-    case 'level': play(Number(button.dataset.index)); break;
-    case 'retry': play(run.index); break;
+    case 'home': case 'map': case 'gallery': case 'credits': case 'ending': go(button.dataset.action); break;
+    case 'level': go('level', Number(button.dataset.index)); break;
+    case 'retry': play(run.index, true); break;
     case 'wait': take('wait'); break;
+    case 'hint':
+      run.showHint = !run.showHint;
+      renderBoard();
+      break;
+    case 'undo':
+      if (run?.previous) {
+        run.state = run.previous;
+        run.previous = undefined;
+        run.showHint = false;
+        renderBoard();
+        saveRun();
+        app.querySelector('.tile:not(:disabled)[data-cell]')?.focus({ preventScroll: true });
+      }
+      break;
+    case 'audio':
+      audioOn = !audioOn;
+      button.textContent = audioButton();
+      button.setAttribute('aria-pressed', audioOn);
+      try { localStorage.setItem(audioKey, audioOn ? 'on' : 'off'); } catch {}
+      chime('turn');
+      break;
     case 'fact': openFact(); break;
+    case 'gallery-fact': openFact(Number(button.dataset.index), true); break;
     case 'close-fact': fact.close(); break;
     default: if (button.dataset.cell !== undefined) take(Number(button.dataset.cell));
   }
 });
 
-fact.addEventListener('close', () => {
-  const button = app.querySelector('[data-action=fact]:not([hidden])');
-  if (button && !fact.open) button.focus();
+document.addEventListener('contextmenu', (event) => {
+  const tile = event.target.closest('.tile-canal, .tile-split');
+  if (!tile || tile.disabled || !isRightMouseClick(event)) return;
+  event.preventDefault();
+  take(Number(tile.dataset.cell), -1);
 });
 
-home();
+fact.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab') return;
+  const options = [...fact.querySelectorAll('button:not(:disabled), a[href]')];
+  const boundary = event.shiftKey ? options[0] : options.at(-1);
+  if (document.activeElement === boundary || !fact.contains(document.activeElement)) {
+    event.preventDefault();
+    (event.shiftKey ? options.at(-1) : options[0])?.focus();
+  }
+});
+
+fact.addEventListener('close', () => {
+  if (!fact.open && modalReturn?.isConnected) modalReturn.focus({ preventScroll: true });
+});
+
+addEventListener('popstate', route);
+if (/^#level\/\d+$/.test(location.hash) && !history.state?.levelEntry) {
+  const levelHash = location.hash;
+  history.replaceState(null, '', '#map');
+  history.pushState({ levelEntry: true }, '', levelHash);
+}
+route();

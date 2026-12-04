@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { levels } from './levels.js';
-import { act, buildLevel, inspect, start } from './puzzle.js';
+import { act, buildLevel, highWater, inspect, packBoard, restoreBoard, rotate, start, tileKinds } from './puzzle.js';
 
-function solve(level) {
+function solve(level, delay = 0) {
   const target = buildLevel({ ...level, turns: [], branchTurns: [] });
   let state = start(level);
+  const straight = level.tiles.findIndex(({ mask, kind }) => kind === 'canal' && [5, 10].includes(mask));
+  for (let i = 0; i < delay; i++) state = act(level, state, level.tide ? 'wait' : straight);
   for (const [cell, tile] of target.tiles.entries()) {
     if (tile.kind === 'gate') state = act(level, state, cell);
     for (let i = 0; i < 4 && state.tiles[cell].mask !== tile.mask; i++) {
@@ -31,6 +33,15 @@ for (const [index, level] of levels.entries()) {
     assert.equal(status.route.at(-1), level.destination);
     assert.equal(status.northReady, index >= 3);
     assert.equal(act(level, state, status.route[1]), state);
+  });
+  test(`第 ${index + 1} 卷可获三星、二星和一星`, () => {
+    const earned = new Set();
+    for (let delay = 0; delay <= (level.limit ?? level.par + 6); delay += level.tide ? 1 : 2) {
+      const result = inspect(level, solve(level, delay));
+      if (result.won) earned.add(result.stars);
+    }
+    assert.deepEqual(earned, new Set([3, 2, 1]));
+    if (level.tide) assert.equal(highWater(level.tide, level.limit), true);
   });
 }
 
@@ -63,4 +74,50 @@ test('用完步数后不能继续动，重新开卷恢复', () => {
   assert.equal(inspect(level, state).lost, true);
   assert.equal(act(level, state, level.source + 1), state);
   assert.equal(start(level).turn, 0);
+});
+
+test('逆转可抵消顺转，两次操作各消耗一步', () => {
+  const level = levels[1];
+  const initial = start(level);
+  const cell = level.source + 2;
+  assert.equal(rotate(3, -1), 9);
+  const clockwise = act(level, initial, cell);
+  const reversed = act(level, clockwise, cell, -1);
+  assert.deepEqual(reversed.tiles, initial.tiles);
+  assert.equal(reversed.turn, 2);
+});
+
+test('寻找第一个断点，通关后不再提示断流', () => {
+  const level = levels[0];
+  const initial = start(level);
+  assert.deepEqual(inspect(level, initial).gap, { cell: level.source, dir: 1 });
+  const partial = act(level, initial, level.source + 1);
+  const status = inspect(level, partial);
+  assert.deepEqual(status.gap, { cell: level.source + 2, dir: 1 });
+  assert.equal(status.incoming.get(level.source + 1), 8);
+  assert.equal(inspect(level, solve(level)).gap, undefined);
+});
+
+test('图例根据关卡实际图块分类，且每张史实卡都有来源', () => {
+  assert.equal(tileKinds(levels[3]).has('split'), true);
+  assert.equal(tileKinds(levels[3]).has('gate'), false);
+  for (const level of levels.slice(8)) {
+    assert.equal(tileKinds(level).has('split'), true);
+    assert.equal(tileKinds(level).has('tide'), true);
+  }
+  assert.equal(levels[11].tiles.filter((tile) => tile.kind === 'gate').length, 4);
+  for (const level of levels) assert.match(level.citation.url, /^https:\/\//);
+});
+
+test('可恢复石渠方向、开门状态和水候，忽略无效存档', () => {
+  const level = levels[8];
+  const gate = level.tiles.findIndex(({ kind }) => kind === 'gate');
+  const canal = level.tiles.findIndex(({ kind }) => kind === 'canal');
+  const board = act(level, act(level, act(level, start(level), gate), canal, -1), 'wait');
+  const packed = packBoard(board);
+  assert.deepEqual(restoreBoard(level, JSON.parse(JSON.stringify(packed))), board);
+  assert.deepEqual(inspect(level, restoreBoard(level, packed)), inspect(level, board));
+  assert.equal(restoreBoard(level, packBoard(solve(level))), undefined);
+  packed.cells[level.source] = 16;
+  assert.equal(restoreBoard(level, packed), undefined);
 });
