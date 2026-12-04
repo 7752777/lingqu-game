@@ -4,15 +4,20 @@
     <linearGradient id="water" x2=".16" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#c8cf9e"/><stop offset="1" stop-color="#397d75"/></linearGradient>
     <linearGradient id="mount" x2=".6" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#225860"/><stop offset=".56" stop-color="#52927c"/><stop offset="1" stop-color="#a7a66b"/></linearGradient>
     <linearGradient id="front" x2=".7" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#183f49"/><stop offset=".65" stop-color="#3f7868"/><stop offset="1" stop-color="#729368"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#ffe2a5" stop-opacity=".78"/><stop offset="1" stop-color="#ffe2a5" stop-opacity="0"/></radialGradient>
+    <linearGradient id="mist"><stop stop-color="#f6edcd" stop-opacity="0"/><stop offset=".5" stop-color="#f6edcd" stop-opacity=".68"/><stop offset="1" stop-color="#f6edcd" stop-opacity="0"/></linearGradient>
     <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".83" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
     <pattern id="ripples" width="105" height="39" patternUnits="userSpaceOnUse"><path d="M1 10q20-3 38-1m-12 8h29m20 14h21M4 33h16m45-26 23-1" stroke="#f8e9b9" stroke-opacity=".28" stroke-width="1.1" stroke-linecap="round"/></pattern>
   </defs>
   <path fill="url(#sky)" d="M0 0h1100v610H0z"/>
+  <ellipse cx="770" cy="133" rx="220" ry="157" fill="url(#halo)"/>
   <circle cx="770" cy="115" r="58" fill="#bf6650" opacity=".89"/>
   <circle cx="770" cy="115" r="64" stroke="#bf6650" opacity=".35"/>
   <path d="M0 281q111-37 241-13t159-19q49-13 149 10t200-25q173-30 351 11v84H0z" fill="#f4e7bb" opacity=".46"/>
   <path d="M0 320 76 243q25-24 55-5l56 28 57-57q16-22 37-6l64 59 49-26q14-11 34 5l72 49 54-39q16-13 33 0l54 38 67-52q21-17 42 1l56 34 104-64q26-16 51 5l139 80v123H0z" fill="#91ac8f" opacity=".8"/>
+  <path fill="url(#mist)" d="M170 303q110-15 205-8t193 1q117-12 204 2-130 2-225 13t-173-1q-100-8-204-7Z"/>
   <path d="M0 374q134-50 205-37t137-11q133-47 248-6 63 22 197 19 145-15 313-73v344H0z" fill="url(#water)"/>
+  <path fill="url(#mist)" d="M348 353q118-17 224-2 116 12 288-10-138 36-287 24-115-13-225-12Zm101 25q121-9 240 2 64 5 117-2-65 16-138 11-94-10-219-11Z"/>
   <path d="M0 402q178-47 343-43t235-8q148-30 290 8l232 19v232H0z" fill="url(#ripples)"/>
   <path d="m1100 55-53 18-41 44-25 53-40-9-36 8-37 54-14 42-52 15-77 43 57 22q43-11 91-12 82 10 227-28z" fill="url(#mount)" stroke="#285e58" stroke-width="2"/>
   <path d="m1100 96-54 60-40-39 19 75-44-22-19 32-21-41 7 77-43-69-24 88-27 8 11 17-63-2 33 28m-53 36 122-57 55-34 63-13 78-86m-164 27 17 40 50-15m-9-78 53 42-39 56m-141-39-17 39m59-20 12 20-21 17m91-30 29-21" stroke="#254f56" stroke-opacity=".48" stroke-width="2"/>
