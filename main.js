@@ -3,7 +3,9 @@ import landscape from './artwork/scroll.svg';
 import boat from './artwork/boat.svg';
 import { compass, describeBreak, isRightMouseClick } from './board-ui.js';
 import { levels } from './levels.js';
+import { learningPage, showQuizResult } from './learning.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
+import { createSound, readSound, soundKey } from './sound.js';
 import disclosure from './docs/AI使用说明.md?raw';
 
 const app = document.querySelector('#app');
@@ -14,12 +16,12 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const arrow = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/></svg>';
 const mountain = '<svg viewBox="0 0 32 22" aria-hidden="true"><path d="m1 19 8-11 4 5 7-11L31 19H1Zm11-5 4 5m1-12 3 3 3-3M4 22h25" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.2"/></svg>';
 const key = 'lingqu-scrolls-v1';
-const audioKey = 'lingqu-audio-v1';
 const activeBoards = new Map();
+const sound = createSound();
 let best = {};
-let audioOn = false;
+let soundSettings = { muted: true, volume: 40 };
 try {
-  audioOn = localStorage.getItem(audioKey) === 'on';
+  soundSettings = readSound(localStorage);
   const data = JSON.parse(localStorage.getItem(key));
   if (data && typeof data === 'object') {
     best = Object.fromEntries(Object.entries(data).filter(([chapter, stars]) =>
@@ -28,36 +30,20 @@ try {
 } catch {}
 let run;
 let animation = 0;
-let audioContext;
 let modalReturn;
 let currentView;
 
-function chime(type) {
-  if (!audioOn) return;
-  try {
-    audioContext ||= new AudioContext();
-    if (audioContext.state !== 'running') void audioContext.resume().catch(() => {});
-    const now = audioContext.currentTime;
-    const notes = type === 'win' ? [392, 523, 659] : type === 'gate' ? [260, 350] : [440];
-    notes.forEach((frequency, index) => {
-      const time = now + index * .10;
-      const tone = audioContext.createOscillator();
-      const volume = audioContext.createGain();
-      tone.type = 'sine';
-      tone.frequency.setValueAtTime(frequency, time);
-      tone.frequency.exponentialRampToValueAtTime(frequency * .7, time + .16);
-      volume.gain.setValueAtTime(.0001, time);
-      volume.gain.exponentialRampToValueAtTime(.045, time + .018);
-      volume.gain.exponentialRampToValueAtTime(.0001, time + .20);
-      tone.connect(volume).connect(audioContext.destination);
-      tone.start(time);
-      tone.stop(time + .21);
-    });
-  } catch {}
+function syncSound(active = false) {
+  try { sound.sync(soundSettings, active); } catch {}
 }
 
-function audioButton() {
-  return `音效${audioOn ? '开' : '关'}`;
+function saveSound() {
+  const mute = app.querySelector('[data-action=mute]');
+  mute.setAttribute('aria-pressed', soundSettings.muted);
+  app.querySelector('.sound-state').textContent = soundSettings.muted ? '已静音' : '已开启';
+  app.querySelector('#sound-value').textContent = `${soundSettings.volume}%`;
+  try { localStorage.setItem(soundKey, JSON.stringify(soundSettings)); } catch {}
+  syncSound(true);
 }
 
 const unlocked = (index) => index === 0 || Boolean(best[index - 1] || best[index]);
@@ -76,7 +62,14 @@ function header(place) {
   return `<header class="mast">
     <button class="brand" data-action="home" aria-label="灵渠，返回首页"><span class="seal">靈</span><span>灵渠 <small>山水有脉</small></span></button>
     <span class="mast-region">${place}</span>
-    <div class="mast-actions"><button class="text-button audio-setting" data-action="audio" aria-pressed="${audioOn}">${audioButton()}</button>
+    <div class="mast-actions"><details class="sound-menu">
+      <summary>音声</summary>
+      <div class="sound-panel"><p class="eyebrow"><i></i> 山水之音</p>
+        <div class="sound-row"><button class="secondary" data-action="mute" aria-pressed="${soundSettings.muted}">静音</button><span class="sound-state">${soundSettings.muted ? '已静音' : '已开启'}</span></div>
+        <label for="sound-volume">总音量 <span id="sound-value">${soundSettings.volume}%</span></label>
+        <input id="sound-volume" type="range" min="0" max="100" value="${soundSettings.volume}">
+      </div>
+    </details>
     <button class="text-button catalog" data-action="map"><span class="catalog-mark" aria-hidden="true">▤</span> 关卡图卷</button></div>
   </header>`;
 }
@@ -89,7 +82,7 @@ function home() {
     ${header('秦 · 桂北山水')}
     <main class="title-main">
       <section class="hero" aria-labelledby="game-title">
-        <img class="hero-art" src="${landscape}" alt="" fetchpriority="high">
+        <div class="hero-paint"><img class="hero-art" src="${landscape}" alt="" fetchpriority="high"></div>
         <div class="hero-copy">
           <div class="hero-era"><span></span> 秦时 · 公元前二一四年 <span></span></div>
           <h1 id="game-title">灵渠<span class="title-seal">通<br>漕</span></h1>
@@ -99,7 +92,7 @@ function home() {
             <button class="primary" data-action="level" data-index="${next < 0 ? 0 : next}">${played && next >= 0 ? `续开图卷 · ${levels[next].name}` : '启卷引水'} ${arrow}</button>
             <button class="secondary" data-action="map">阅览关卡</button>
           </div>
-          <div class="hero-links"><button class="text-button" data-action="credits">制作说明</button><button class="text-button" data-action="gallery">史实图鉴</button>
+          <div class="hero-links"><button class="text-button" data-action="learning">灵渠志</button><button class="text-button" data-action="gallery">史实图鉴</button><button class="text-button" data-action="credits">制作说明</button>
             ${completed() ? '<button class="text-button" data-action="ending">回看终卷</button>' : ''}</div>
         </div>
         <p class="art-inscription" aria-hidden="true">湘漓山色 <b>秦渠</b></p>
@@ -137,7 +130,12 @@ function gallery() {
   app.innerHTML = `<div class="site">${header('湘漓之间 · 史实图鉴')}
     <main class="map"><div class="map-heading"><div><p class="eyebrow"><i></i> 一卷一史</p><h1>史实图鉴</h1><p>已收录 ${Object.keys(best).length} / ${levels.length} 张史实卡</p></div></div>
     ${cards ? `<div class="chapter-grid">${cards}</div>` : '<p class="map-note">每完成一卷，图鉴便收录一张史实卡。</p>'}
-    <button class="secondary page-return" data-action="map">返回图卷</button></main></div>`;
+    <div class="fact-actions"><button class="primary" data-action="learning">展开灵渠志 ${arrow}</button><button class="secondary" data-action="map">返回图卷</button></div></main></div>`;
+}
+
+function learning() {
+  clearRun();
+  app.innerHTML = `<div class="site">${header('湘漓之间 · 灵渠志')}${learningPage(best, numeral)}</div>`;
 }
 
 function credits() {
@@ -375,15 +373,19 @@ function finish(status) {
   overlay.setAttribute('class', 'voyage');
   overlay.setAttribute('viewBox', `0 0 ${level.width} ${level.height}`);
   overlay.setAttribute('aria-hidden', 'true');
-  overlay.innerHTML = `<path d="M${route.map((point) => point.join(' ')).join(' L')}"/><image href="${boat}" x="-.38" y="-.24" width=".76" height=".46"/>`;
+  overlay.innerHTML = `<path class="voyage-route" pathLength="1" d="M${route.map((point) => point.join(' ')).join(' L')}"/>
+    <g class="vessel"><path class="wake" d="M-.12 0Q-.38-.09-.72-.15M-.12 0Q-.38.09-.72.15M-.34 0l-.5 0"/><image href="${boat}" width="100" height="56" transform="translate(-.38 -.22) scale(.0076)"/></g>`;
   board.append(overlay);
   const path = overlay.querySelector('path');
-  const vessel = overlay.querySelector('image');
+  const vessel = overlay.querySelector('.vessel');
   vessel.style.visibility = 'hidden';
   const length = path.getTotalLength();
   const startAt = performance.now();
-  const surge = reduced.matches ? 0 : 320;
+  const surge = reduced.matches ? 0 : 520;
   const duration = reduced.matches ? 0 : Math.min(2200, 750 + route.length * 95);
+  let arrived = false;
+  if (!reduced.matches) path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }, { strokeDashoffset: 0, opacity: 0 }],
+    { duration: surge + duration, easing: 'cubic-bezier(.2,.55,.38,1)' });
   function sail(now) {
     if (run !== current) return;
     const elapsed = now - startAt;
@@ -392,16 +394,22 @@ function finish(status) {
       return;
     }
     vessel.style.visibility = '';
-    const step = duration ? Math.min(1, (elapsed - surge) / duration) : 1;
+    const progress = duration ? Math.min(1, (elapsed - surge) / duration) : 1;
+    const step = progress * progress * (3 - 2 * progress);
     const point = path.getPointAtLength(length * step);
     const ahead = path.getPointAtLength(Math.min(length * step + .02, length));
     const behind = path.getPointAtLength(Math.max(length * step - .02, 0));
     const bearing = Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180 / Math.PI;
     vessel.setAttribute('transform', `translate(${point.x} ${point.y}) rotate(${bearing})`);
-    if (step < 1 || elapsed < surge + duration + (reduced.matches ? 0 : 200)) animation = requestAnimationFrame(sail);
+    if (progress === 1 && !arrived) {
+      arrived = true;
+      vessel.classList.add('arrived');
+      if (!reduced.matches) sound.play('arrival');
+    }
+    if (progress < 1 || elapsed < surge + duration + (reduced.matches ? 0 : 270)) animation = requestAnimationFrame(sail);
     else {
       app.querySelector('[data-action=fact]').hidden = false;
-      chime('win');
+      sound.play('win');
       openFact();
     }
   }
@@ -415,7 +423,7 @@ function openFact(index = run?.index, galleryCard = false) {
   const stars = galleryCard ? best[index] : inspect(level, run.state).stars;
   const next = levels[index + 1];
   modalReturn = galleryCard ? document.activeElement : app.querySelector('[data-action=fact]');
-  fact.innerHTML = `<article class="fact-card">
+  fact.innerHTML = `<article class="fact-card${galleryCard ? '' : ' victory-card'}">
     <button class="fact-close" data-action="close-fact" aria-label="关闭史实卡">×</button>
     <div class="fact-scroll"><div class="fact-art"><img src="${landscape}" alt="">
       <span class="fact-seal">通<br>漕</span>
@@ -437,11 +445,13 @@ function take(cell, direction) {
   if (!run || performance.now() < run.readyAt) return;
   const next = act(run.level, run.state, cell, direction);
   if (next === run.state) return;
+  const before = inspect(run.level, run.state);
   run.previous = run.state;
   run.state = next;
   run.showHint = false;
-  chime(next.tiles[cell]?.kind === 'gate' ? 'gate' : 'turn');
+  sound.play(next.tiles[cell]?.kind === 'gate' ? 'gate' : 'turn');
   const status = renderBoard();
+  if ((!before.southReady && status.southReady) || (!before.northReady && status.northReady)) sound.play('connect');
   if (status.won) finish(status);
   else saveRun();
   if (status.lost) app.querySelector('.fail-notice button').focus({ preventScroll: true });
@@ -453,6 +463,7 @@ function route() {
   if (view === 'level' && unlocked(Number(value)) && levels[value]) play(Number(value));
   else if (view === 'map') map();
   else if (view === 'gallery') gallery();
+  else if (view === 'learning') learning();
   else if (view === 'credits') credits();
   else if (view === 'ending' && completed()) ending();
   else {
@@ -471,10 +482,16 @@ function go(view, index) {
 }
 
 document.addEventListener('click', (event) => {
+  if (event.isTrusted) syncSound(true);
+  const menu = app.querySelector('.sound-menu[open]');
+  if (menu && !menu.contains(event.target)) menu.open = false;
   const button = event.target.closest('button');
   if (!button || button.disabled) return;
   switch (button.dataset.action) {
-    case 'home': case 'map': case 'gallery': case 'credits': case 'ending': go(button.dataset.action); break;
+    case 'home': case 'map': case 'gallery': case 'credits': case 'ending': case 'learning': go(button.dataset.action); break;
+    case 'scroll-leaf':
+      document.getElementById(`leaf-${button.dataset.index}`)?.scrollIntoView({ block: 'nearest', inline: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
+      break;
     case 'level': go('level', Number(button.dataset.index)); break;
     case 'retry': play(run.index, true); break;
     case 'wait': take('wait'); break;
@@ -492,12 +509,9 @@ document.addEventListener('click', (event) => {
         app.querySelector('.tile:not(:disabled)[data-cell]')?.focus({ preventScroll: true });
       }
       break;
-    case 'audio':
-      audioOn = !audioOn;
-      button.textContent = audioButton();
-      button.setAttribute('aria-pressed', audioOn);
-      try { localStorage.setItem(audioKey, audioOn ? 'on' : 'off'); } catch {}
-      chime('turn');
+    case 'mute':
+      soundSettings.muted = !soundSettings.muted;
+      saveSound();
       break;
     case 'fact': openFact(); break;
     case 'gallery-fact': openFact(Number(button.dataset.index), true); break;
@@ -506,10 +520,50 @@ document.addEventListener('click', (event) => {
   }
 });
 
+document.addEventListener('input', (event) => {
+  if (event.target.id !== 'sound-volume') return;
+  soundSettings.volume = event.target.valueAsNumber;
+  saveSound();
+});
+
+app.addEventListener('submit', (event) => {
+  if (!event.target.matches('[data-quiz]')) return;
+  event.preventDefault();
+  showQuizResult(event.target, best);
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const menu = event.target.closest('.sound-menu[open]');
+  if (menu) {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  }
+});
+
+document.addEventListener('visibilitychange', () => syncSound());
+
+app.addEventListener('pointermove', (event) => {
+  const hero = event.target.closest('.hero');
+  if (!hero || reduced.matches || event.pointerType !== 'mouse') return;
+  const { left, top, width, height } = hero.getBoundingClientRect();
+  hero.style.setProperty('--drift-x', `${((event.clientX - left) / width - .5) * -16}px`);
+  hero.style.setProperty('--drift-y', `${((event.clientY - top) / height - .5) * -10}px`);
+});
+
+app.addEventListener('pointerout', (event) => {
+  const hero = event.target.closest('.hero');
+  if (hero && !hero.contains(event.relatedTarget)) {
+    hero.style.removeProperty('--drift-x');
+    hero.style.removeProperty('--drift-y');
+  }
+});
+
 document.addEventListener('contextmenu', (event) => {
   const tile = event.target.closest('.tile-canal, .tile-split');
   if (!tile || tile.disabled || !isRightMouseClick(event)) return;
   event.preventDefault();
+  if (event.isTrusted) syncSound(true);
   take(Number(tile.dataset.cell), -1);
 });
 
