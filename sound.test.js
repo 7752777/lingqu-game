@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readSound, soundKey } from './sound.js';
+import { readSound, scoreFor, soundKey } from './sound.js';
 
 const storageFrom = (values) => ({ getItem: (key) => values.get(key) ?? null });
+
+test('十二卷和主要界面分别使用各自的配乐，未知界面回到首页旋律', () => {
+  assert.equal(new Set(Array.from({ length: 12 }, (_, i) => JSON.stringify(scoreFor(i)))).size, 12);
+  assert.notDeepEqual(scoreFor('learning'), scoreFor('map'));
+  assert.notDeepEqual(scoreFor('opening'), scoreFor('home'));
+  assert.equal(scoreFor('unknown'), scoreFor('home'));
+  assert.equal(scoreFor('constructor'), scoreFor('home'));
+});
 
 test('音声默认静音并保留旧版声音开关的偏好', () => {
   assert.deepEqual(readSound(storageFrom(new Map())), { muted: true, volume: 40 });
