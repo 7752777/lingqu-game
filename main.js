@@ -563,6 +563,7 @@ document.addEventListener('contextmenu', (event) => {
   const tile = event.target.closest('.tile-canal, .tile-split');
   if (!tile || tile.disabled || !isRightMouseClick(event)) return;
   event.preventDefault();
+  if (event.isTrusted) syncSound(true);
   take(Number(tile.dataset.cell), -1);
 });
 
