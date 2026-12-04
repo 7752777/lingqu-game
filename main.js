@@ -2,14 +2,17 @@ import './style.css';
 import landscape from './artwork/scroll.svg';
 import boat from './artwork/boat.svg';
 import { compass, describeBreak, isRightMouseClick } from './board-ui.js';
+import { folioArt, folioName } from './landscape.js';
 import { levels } from './levels.js';
 import { learningPage, showQuizResult } from './learning.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
 import { createSound, readSound, soundKey } from './sound.js';
+import { paintWater } from './water-light.js';
 import disclosure from './docs/AI使用说明.md?raw';
 
 const app = document.querySelector('#app');
 const fact = document.querySelector('#fact');
+const opening = document.querySelector('#opening');
 const numeral = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
 const number = (index) => String(index + 1).padStart(2, '0');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -32,6 +35,7 @@ let run;
 let animation = 0;
 let modalReturn;
 let currentView;
+let opened = false;
 
 function syncSound(active = false) {
   try { sound.sync(soundSettings, active); } catch {}
@@ -54,6 +58,7 @@ const score = (stars) => '<span class="stars" aria-hidden="true">' +
 
 function clearRun() {
   cancelAnimationFrame(animation);
+  run?.water?.destroy();
   if (fact.open) fact.close();
   run = undefined;
 }
@@ -97,11 +102,34 @@ function home() {
         </div>
         <p class="art-inscription" aria-hidden="true">湘漓山色 <b>秦渠</b></p>
       </section>
-      <div class="colophon"><span>${mountain} 青绿设色 · 水工解谜</span><span>十二卷一渠 <i></i> 湘江至漓江</span><span>壹卷山河　千载水声</span></div>
+      <div class="colophon"><span>${mountain} 青绿设色 · 水工解谜</span><span>十二卷一渠 <i></i> 湘江至漓江</span><button class="text-button" data-action="opening">回看卷首</button></div>
     </main>
   </div>`;
+  if (!opened && !reduced.matches) {
+    opened = true;
+    try {
+      if (sessionStorage.getItem('lingqu-opening-seen')) return;
+      sessionStorage.setItem('lingqu-opening-seen', '1');
+    } catch {}
+    showOpening();
+  }
 }
 
+function showOpening() {
+  opening.innerHTML = `<div class="opening-frame">
+    <img class="opening-paint" src="${folioArt(11)}" alt="">
+    <div class="opening-slip"><span class="eyebrow"><i></i> 桂北 · 湘漓之间</span><h2 id="opening-title">一渠越岭</h2><p>十二卷山水，一条粮船走过的路。</p></div>
+    <form method="dialog"><button class="secondary">${reduced.matches ? '返回首页' : '跳过卷首'} ${arrow}</button></form>
+  </div>`;
+  opening.showModal();
+  const paint = opening.querySelector('.opening-paint');
+  if (!reduced.matches) Promise.allSettled(paint.getAnimations().map((effect) => effect.finished)).then(() => {
+    if (opening.open && paint.isConnected) opening.close();
+  });
+}
+
+opening.addEventListener('close', () => app.querySelector('.hero-actions .primary')?.focus({ preventScroll: true }));
+reduced.addEventListener('change', () => { if (reduced.matches && opening.open) opening.close(); });
 function map() {
   clearRun();
   const played = Object.keys(best).length;
@@ -110,7 +138,8 @@ function map() {
     <main class="map">
       <div class="map-heading"><div><p class="eyebrow"><i></i> 湘漓之间</p><h1>关卡图卷</h1><p>沿水而行，一卷一段灵渠旧事。</p></div><span class="map-progress">已通 ${played} / ${levels.length} 卷</span></div>
       <div class="chapter-grid">${levels.map((level, index) => `
-        <button class="chapter-card" data-action="level" data-index="${index}" ${unlocked(index) ? '' : 'disabled'} aria-label="第${numeral[index]}卷，${level.name}，${unlocked(index) ? (best[index] ? `${best[index]}星` : '未通关') : '尚未解锁'}">
+        <button class="chapter-card album-leaf" data-action="level" data-index="${index}" ${unlocked(index) ? '' : 'disabled'} aria-label="第${numeral[index]}卷，${level.name}，${unlocked(index) ? (best[index] ? `${best[index]}星` : '未通关') : '尚未解锁'}">
+          <img class="leaf-paint" src="${folioArt(index)}" alt="">
           <span class="chapter-no">${number(index)}</span>
           <span class="chapter-title"><small>${level.region}</small><strong>${level.name}</strong></span>
           <span class="chapter-end">${unlocked(index) ? (best[index] ? score(best[index]) : arrow) : '◆ 未启'}</span>
@@ -123,7 +152,8 @@ function map() {
 function gallery() {
   clearRun();
   const cards = levels.flatMap((level, index) => best[index] ? [`
-    <button class="chapter-card" data-action="gallery-fact" data-index="${index}">
+    <button class="chapter-card album-leaf" data-action="gallery-fact" data-index="${index}">
+      <img class="leaf-paint" src="${folioArt(index)}" alt="">
       <span class="chapter-no">${number(index)}</span><span class="chapter-title"><small>第${numeral[index]}卷</small><strong>${level.factTitle}</strong></span>
       <span class="chapter-end">${arrow}</span>
     </button>`] : []).join('');
@@ -146,6 +176,9 @@ function credits() {
       <h2>工具与版本</h2><p id="ai-tool"></p><p id="ai-version"></p>
       <h2>参与环节</h2><ul id="ai-roles"></ul>
       <h2>过程记录</h2><ol id="ai-process"></ol>
+      <h2>乐器录音许可</h2><p><a href="https://freesound.org/people/RafaelCaro/sounds/176266/">Guqin-open-strings.wav</a>（RafaelCaro）及
+        <a href="https://freesound.org/people/xserra/sounds/161912/">xiao-1.wav</a>（xserra），均采用
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。录音经过剪辑、滤波、淡入淡出、单声道转码和移调。</p>
       <button class="secondary page-return" data-action="${completed() ? 'ending' : 'home'}">${completed() ? '回看终卷' : '返回首页'}</button>
     </main></div>`;
   const rows = details.split('\n').filter((line) => line.startsWith('| Devin')).map((line) => line.split('|').map((entry) => entry.trim()));
@@ -219,7 +252,7 @@ function drawTile(tile, i, city, high, gap, entry) {
   const gate = kind === 'gate' || kind === 'tide';
   return `<svg viewBox="0 0 100 100" aria-hidden="true">
     <g class="terrain terrain-${(i * 17 + Math.floor(i / 5)) % 5}">${contour[(i * 17 + Math.floor(i / 5)) % 5]}</g>
-    ${mask ? `<path class="bank" d="${channels(mask)}"/><path class="stone" d="${channels(mask)}"/><path class="dry" d="${channels(mask)}"/>` : ''}
+    ${mask ? `<path class="bank" d="${channels(mask)}"/><path class="stone" d="${channels(mask)}"/><path class="stone-grain" d="${channels(mask)}"/><path class="dry" d="${channels(mask)}"/>` : ''}
     ${city ? `<path class="wet" d="${channels(city)}"/><path class="current" d="${entry ? `M${edges[Math.log2(entry)]} 50 50 ` : ''}${channels(city & ~entry)}"/>` : ''}
     ${landmarks[kind] ? `<g class="landmark ${city ? 'linked' : ''}"><circle cx="50" cy="50" r="20"/>${landmarks[kind]}</g>` : ''}
     ${gate ? gateGraphic(tile, high) : ''}
@@ -262,11 +295,12 @@ function play(index, reset = false) {
       }
     } catch {}
   }
-  const { width, height, name, hint, region, tide, north, limit, par } = level;
+  const { width, height, name, hint, region, tide, north, allocation, limit, par } = level;
   app.innerHTML = `<div class="site">
     ${header(region)}
     <main class="play">
       <aside class="play-info">
+        <div class="volume-vista" aria-hidden="true"><img src="${folioArt(index)}" alt=""><span>${folioName(index)}</span></div>
         <p class="eyebrow"><i></i> 第${numeral[index]}卷 <span>／</span> ${region}</p>
         <h1>${name}</h1>
         <p class="chapter-copy">${hint}</p>
@@ -275,6 +309,7 @@ function play(index, reset = false) {
         <div class="fail-notice" id="fail-notice" hidden><strong>步数已用尽</strong><span>水路未通</span><button class="primary" data-action="retry">重开此卷 ${arrow}</button></div>
         <div class="objectives"><p><i id="south-dot"></i> 湘江 → 漓江 <span id="south-state"></span></p>
           ${north === undefined ? '' : '<p><i id="north-dot"></i> 湘江 → 北渠 <span id="north-state"></span></p>'}</div>
+        ${allocation === undefined ? '' : '<div class="division"><div><strong id="division-value"></strong><div id="division-meter" aria-hidden="true"></div></div><button class="text-button" data-action="divide" aria-describedby="division-value">调分水板</button></div>'}
         ${tide ? '<div class="tide"><div><span id="water-text"></span><small id="tide-next"></small></div><div id="tide-meter"></div><button class="text-button" data-action="wait">候水 · 走一刻 →</button></div>' : ''}
         <div class="play-controls"><button class="secondary" data-action="retry">重开此卷</button>
           <button class="secondary" data-action="undo" disabled>撤销一步</button>
@@ -299,13 +334,23 @@ function play(index, reset = false) {
     board.append(element);
     return element;
   });
+  board.insertAdjacentHTML('beforeend', `<svg class="stone-definitions" aria-hidden="true" width="0" height="0"><defs>
+    <pattern id="stone-pigment" width="28" height="23" patternUnits="userSpaceOnUse">
+      <path d="M1 8q5-5 9-2t10-3M3 19q9-7 18-3M21 22l5-9" stroke="#645d49" opacity=".28" fill="none"/>
+      <path d="M4 8l3 2 7-4M15 17l4-1 6 2" stroke="#f1e3b6" stroke-width="1.1" fill="none" opacity=".75"/>
+      <path d="m1 14 4 1 3-3 2 2-5 4-4-1zm20 0 5-5 1 4-5 4z" fill="#698450" opacity=".57"/>
+    </pattern>
+    <linearGradient id="stone-bed" x2="100%" y2="100%"><stop stop-color="#a9a984"/><stop offset=".6" stop-color="#989177"/><stop offset="1" stop-color="#7b8466"/></linearGradient>
+  </defs></svg><canvas class="water-light" aria-hidden="true"></canvas>`);
+  run.water = paintWater(board.querySelector('.water-light'), width, height, reduced);
   renderBoard();
 }
 
 function renderBoard() {
   const { level, state, cells } = run;
   const status = inspect(level, state);
-  const { wet, incoming, high, won, lost, southReady, northReady, gap } = status;
+  const { wet, incoming, high, won, lost, southReady, northReady, gap, allocationReady } = status;
+  run.water.update(wet, incoming);
   const update = (id, value) => {
     const field = document.getElementById(id);
     if (field.textContent !== String(value)) field.textContent = value;
@@ -345,6 +390,13 @@ function renderBoard() {
   };
   objective('south', southReady);
   if (level.north !== undefined) objective('north', northReady);
+  if (level.allocation !== undefined) {
+    const { southShare } = state;
+    update('division-value', `南 ${southShare} · 北 ${10 - southShare}${allocationReady ? ' · 合三七' : ''}`);
+    document.getElementById('division-meter').style.setProperty('--south', `${southShare * 10}%`);
+    const control = app.querySelector('[data-action=divide]');
+    control.disabled = won || lost;
+  }
   if (level.tide) {
     const { period, high: phases } = level.tide;
     const phase = state.turn % period;
@@ -356,7 +408,8 @@ function renderBoard() {
     app.querySelector('[data-action=wait]').disabled = won || lost;
   }
   update('report', won ? '水路已通 · 粮舟起航' : lost ? '水路未通 · 步数已用尽'
-    : run.showHint && gap ? describeBreak(gap, level.width) : '点石转渠，循水寻路');
+    : run.showHint && gap ? describeBreak(gap, level.width)
+      : southReady && northReady && !allocationReady ? '双渠已通 · 尚需三七分水' : '点石转渠，循水寻路');
   return status;
 }
 
@@ -383,6 +436,7 @@ function finish(status) {
   const startAt = performance.now();
   const surge = reduced.matches ? 0 : 520;
   const duration = reduced.matches ? 0 : Math.min(2200, 750 + route.length * 95);
+  const epilogue = reduced.matches ? 0 : 960;
   let arrived = false;
   if (!reduced.matches) path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }, { strokeDashoffset: 0, opacity: 0 }],
     { duration: surge + duration, easing: 'cubic-bezier(.2,.55,.38,1)' });
@@ -404,10 +458,14 @@ function finish(status) {
     if (progress === 1 && !arrived) {
       arrived = true;
       vessel.classList.add('arrived');
-      if (!reduced.matches) sound.play('arrival');
+      if (epilogue) board.insertAdjacentHTML('beforeend', `<div class="voyage-film" aria-hidden="true">
+        <img class="film-vista" src="${folioArt(index)}" alt=""><img class="film-boat" src="${boat}" alt="">
+        <p>${folioName(index)} <i></i> 一舟越岭</p></div>`);
+      sound.play('arrival');
     }
-    if (progress < 1 || elapsed < surge + duration + (reduced.matches ? 0 : 270)) animation = requestAnimationFrame(sail);
+    if (progress < 1 || elapsed < surge + duration + epilogue) animation = requestAnimationFrame(sail);
     else {
+      board.querySelector('.voyage-film')?.remove();
       app.querySelector('[data-action=fact]').hidden = false;
       sound.play('win');
       openFact();
@@ -425,7 +483,7 @@ function openFact(index = run?.index, galleryCard = false) {
   modalReturn = galleryCard ? document.activeElement : app.querySelector('[data-action=fact]');
   fact.innerHTML = `<article class="fact-card${galleryCard ? '' : ' victory-card'}">
     <button class="fact-close" data-action="close-fact" aria-label="关闭史实卡">×</button>
-    <div class="fact-scroll"><div class="fact-art"><img src="${landscape}" alt="">
+    <div class="fact-scroll"><div class="fact-art"><img src="${folioArt(index)}" alt="">
       <span class="fact-seal">通<br>漕</span>
       <span class="fact-art-caption">一舟已越岭</span>
     </div>
@@ -449,7 +507,7 @@ function take(cell, direction) {
   run.previous = run.state;
   run.state = next;
   run.showHint = false;
-  sound.play(next.tiles[cell]?.kind === 'gate' ? 'gate' : 'turn');
+  sound.play(next.tiles[cell]?.kind === 'gate' || cell === 'divide' ? 'gate' : 'turn');
   const status = renderBoard();
   if ((!before.southReady && status.southReady) || (!before.northReady && status.northReady)) sound.play('connect');
   if (status.won) finish(status);
@@ -458,8 +516,10 @@ function take(cell, direction) {
 }
 
 function route() {
+  if (opening.open) opening.close();
   const [view, value] = location.hash.slice(1).split('/');
   currentView = view || 'home';
+  sound.setScene(view === 'level' && unlocked(Number(value)) && levels[value] ? Number(value) : 0);
   if (view === 'level' && unlocked(Number(value)) && levels[value]) play(Number(value));
   else if (view === 'map') map();
   else if (view === 'gallery') gallery();
@@ -489,12 +549,13 @@ document.addEventListener('click', (event) => {
   if (!button || button.disabled) return;
   switch (button.dataset.action) {
     case 'home': case 'map': case 'gallery': case 'credits': case 'ending': case 'learning': go(button.dataset.action); break;
+    case 'opening': showOpening(); break;
     case 'scroll-leaf':
       document.getElementById(`leaf-${button.dataset.index}`)?.scrollIntoView({ block: 'nearest', inline: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
       break;
     case 'level': go('level', Number(button.dataset.index)); break;
     case 'retry': play(run.index, true); break;
-    case 'wait': take('wait'); break;
+    case 'wait': case 'divide': take(button.dataset.action); break;
     case 'hint':
       run.showHint = !run.showHint;
       renderBoard();
