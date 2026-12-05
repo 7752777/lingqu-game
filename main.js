@@ -11,6 +11,7 @@ import { learningPage, showQuizResult } from './learning.js';
 import { approach, approachTime, particles, press, reveal } from './motion.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
 import { formatTime, leaderboardSize, mergeBestTimes, normalizeName, totalTime, validLevelTime } from './ranking.js';
+import { elapsedWithSession, restoreElapsed } from './run-clock.js';
 import { createSound, readSound, soundKey } from './sound.js';
 import { paintWater } from './water-light.js';
 import disclosure from './docs/AI使用说明.md?raw';
@@ -390,7 +391,7 @@ function saveRun() {
 }
 
 function elapsedTime() {
-  return (run.elapsed || 0) + Math.max(0, Math.round(performance.now() - run.readyAt));
+  return elapsedWithSession(run.elapsed, performance.now(), run.readyAt);
 }
 
 function clearSaved(index) {
@@ -402,7 +403,7 @@ function play(index, reset = false) {
   if (!unlocked(index) || !levels[index]) return;
   clearRun();
   const level = levels[index];
-  run = { level, index, state: start(level), readyAt: performance.now() + (reduced.matches || reset ? 350 : approachTime) };
+  run = { level, index, state: start(level), elapsed: 0, readyAt: performance.now() + (reduced.matches || reset ? 350 : approachTime) };
   if (reset) clearSaved(index);
   else {
     try {
@@ -410,7 +411,7 @@ function play(index, reset = false) {
       const active = restoreBoard(level, saved?.board);
       if (active) {
         run.state = active;
-        run.elapsed = Number.isSafeInteger(saved.elapsed) && saved.elapsed >= 0 ? saved.elapsed : 0;
+        run.elapsed = restoreElapsed(saved);
         const previous = restoreBoard(level, saved?.previous);
         if (previous?.turn === active.turn - 1) run.previous = previous;
       }
