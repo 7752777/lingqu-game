@@ -93,4 +93,20 @@ const sources = {
 };
 const citations = ['history', 'history', 'locks', 'history', 'history', 'history', 'locks', 'locks', 'locks', 'locks', 'history', 'heritage'];
 
-export const levels = chapters.map((chapter, index) => buildLevel({ ...chapter, citation: sources[citations[index]] }));
+const changes = [
+  '',
+  '棋盘从 5×3 扩至 6×4，水路第一次拐弯。',
+  '首次遇到陡门：转对石渠还不够，得点开红色闸门。',
+  '首次遇到铧嘴：旋转三岔渠，让漓江和北渠同时见水。',
+  '这回要打开两座陡门，还得接通北渠。',
+  '棋盘扩至 7×5，沿途夹杂不必接通的旧渠。',
+  '首次限步：转渠和开关陡门都耗一步。',
+  '南渠更曲折，北渠则在近处回转；别被旧渠带偏。',
+  '首次遇到水候门：只有高水时能通流，必要时可候水。',
+  '首次调分水板：双渠须在高水时通流，而且要南三北七。',
+  '每五刻仅一刻高水，接渠、分水还要算准时机。',
+  '棋盘增至 7×6，再过四座陡门与一座水候门即可收卷。',
+];
+
+export const levels = chapters.map((chapter, index) =>
+  buildLevel({ ...chapter, change: changes[index], citation: sources[citations[index]] }));
