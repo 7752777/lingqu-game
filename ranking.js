@@ -13,6 +13,13 @@ export function validLevelTime(ms) {
   return Number.isSafeInteger(ms) && ms >= minimumLevelTime && ms <= maxLevelTime;
 }
 
+export function mergeBestTimes(current, saved, index, time) {
+  return Array.from({ length: volumeCount }, (_, chapter) => {
+    const candidates = [current?.[chapter], saved?.[chapter], chapter === index ? time : null].filter(validLevelTime);
+    return candidates.length ? Math.min(...candidates) : null;
+  });
+}
+
 export function totalTime(times) {
   if (!Array.isArray(times) || times.length !== volumeCount ||
       Array.from(times).some((ms) => !validLevelTime(ms))) return null;

@@ -10,7 +10,7 @@ import { levels } from './levels.js';
 import { learningPage, showQuizResult } from './learning.js';
 import { approach, approachTime, particles, press, reveal } from './motion.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
-import { formatTime, leaderboardSize, normalizeName, totalTime, validLevelTime } from './ranking.js';
+import { formatTime, leaderboardSize, mergeBestTimes, normalizeName, totalTime, validLevelTime } from './ranking.js';
 import { createSound, readSound, soundKey } from './sound.js';
 import { paintWater } from './water-light.js';
 import disclosure from './docs/AI使用说明.md?raw';
@@ -50,8 +50,16 @@ const readLocal = (storageKey) => {
 const writeLocal = (storageKey, data) => {
   try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch {}
 };
-const savedTimes = readLocal(timeKey);
-const bestTimes = levels.map((_, index) => validLevelTime(savedTimes?.[index]) ? savedTimes[index] : null);
+let bestTimes = mergeBestTimes(null, readLocal(timeKey));
+
+function recordBestTime(index, time) {
+  const save = () => {
+    bestTimes = mergeBestTimes(bestTimes, readLocal(timeKey), index, time);
+    writeLocal(timeKey, bestTimes);
+  };
+  if (navigator.locks) void navigator.locks.request(timeKey, save).catch(save);
+  else save();
+}
 
 function guide(scene) {
   return dismissedGuides.has(scene) ? '' : canalGuide(scene);
@@ -261,6 +269,7 @@ function mountRanking() {
 
 function ranking() {
   clearRun();
+  bestTimes = mergeBestTimes(bestTimes, readLocal(timeKey));
   app.innerHTML = `<div class="site">${header('湘漓之间 · 通漕榜')}
     <main class="map extra-page"><p class="eyebrow"><i></i> 十二卷 · 飞舟竞渡</p><h1>通漕排行榜</h1>
     <p>十二卷各取本机最快一回，合计用时。只需姓名或昵称，不用注册。</p>
@@ -303,6 +312,7 @@ function credits() {
 
 function ending() {
   clearRun();
+  bestTimes = mergeBestTimes(bestTimes, readLocal(timeKey));
   const total = Object.values(best).reduce((sum, value) => sum + value, 0);
   app.innerHTML = `<div class="site">${header('十二卷 · 江海同脉')}
     <main class="map finale"><div class="finale-art"><img src="${landscape}" alt=""><img class="finale-boat" src="${boat}" alt="">
@@ -547,10 +557,7 @@ function finish(status) {
   const { level, index } = current;
   current.won = true;
   const time = elapsedTime();
-  if (validLevelTime(time) && (bestTimes[index] === null || time < bestTimes[index])) {
-    bestTimes[index] = time;
-    writeLocal(timeKey, bestTimes);
-  }
+  if (validLevelTime(time)) recordBestTime(index, time);
   clearSaved(index);
   current.newPiece = isNewPiece(best, index, levels.length);
   best[index] = Math.max(best[index] || 0, status.stars);
