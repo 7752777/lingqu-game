@@ -11,7 +11,7 @@ import { learningPage, showQuizResult } from './learning.js';
 import { approach, approachTime, particles, press, reveal } from './motion.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
 import { formatTime, leaderboardSize, mergeBestTimes, normalizeName, totalTime, validLevelTime } from './ranking.js';
-import { elapsedWithSession, restoreElapsed } from './run-clock.js';
+import { elapsedWithSession, restoreElapsed, shouldCheckpoint } from './run-clock.js';
 import { createSound, readSound, soundKey } from './sound.js';
 import { paintWater } from './water-light.js';
 import disclosure from './docs/AI使用说明.md?raw';
@@ -87,7 +87,7 @@ const score = (stars) => '<span class="stars" aria-hidden="true">' +
 
 function clearRun() {
   cancelAnimationFrame(animation);
-  if (run?.state.turn && !run.won) saveRun();
+  checkpointRun();
   run?.water?.destroy();
   if (fact.open) fact.close();
   run = undefined;
@@ -383,11 +383,16 @@ function savedKey(index) {
 }
 
 function saveRun() {
+  run.hasPlayed = true;
   const saved = { board: packBoard(run.state), previous: run.previous ? packBoard(run.previous) : null, elapsed: elapsedTime() };
   activeBoards.set(run.index, saved);
   try {
     localStorage.setItem(savedKey(run.index), JSON.stringify(saved));
   } catch {}
+}
+
+function checkpointRun() {
+  if (shouldCheckpoint(run)) saveRun();
 }
 
 function elapsedTime() {
@@ -411,6 +416,7 @@ function play(index, reset = false) {
       const active = restoreBoard(level, saved?.board);
       if (active) {
         run.state = active;
+        run.hasPlayed = true;
         run.elapsed = restoreElapsed(saved);
         const previous = restoreBoard(level, saved?.previous);
         if (previous?.turn === active.turn - 1) run.previous = previous;
@@ -886,7 +892,7 @@ fact.addEventListener('close', () => {
 });
 
 addEventListener('popstate', route);
-addEventListener('pagehide', () => { if (run?.state.turn && !run.won) saveRun(); });
+addEventListener('pagehide', checkpointRun);
 if (/^#level\/\d+$/.test(location.hash) && !history.state?.levelEntry) {
   const levelHash = location.hash;
   history.replaceState(null, '', '#map');

@@ -6,3 +6,7 @@ export function restoreElapsed(saved) {
 export function elapsedWithSession(elapsed, now, readyAt) {
   return elapsed === null ? null : elapsed + Math.max(0, Math.round(now - readyAt));
 }
+
+export function shouldCheckpoint(run) {
+  return Boolean(run?.hasPlayed && !run.won);
+}
