@@ -1,5 +1,6 @@
 @font-face{font-family:Song;src:url('./artwork/CanalSong.woff') format('woff');font-weight:200 900;font-display:swap}
 @font-face{font-family:Brush;src:url('./artwork/CanalBrush.woff') format('woff');font-display:swap}
+@font-face{font-family:RankSong;src:url('./artwork/CanalRank.woff') format('woff');font-display:swap}
 
 :root{font-family:Song,"Songti SC",serif;color:#243e36;background:#f3ecd8;font-synthesis:none;--ink:#243e36;--quiet:#626854;--paper:#faf3e2;--line:#a49b7e66;--green:#2c564b;--red:#a04937;--brush:Brush,Song,serif}
 *{box-sizing:border-box}
@@ -509,6 +510,51 @@ body::before{opacity:.34;background-size:210px}
 .play-stage button,.tool-drawer summary{-webkit-tap-highlight-color:transparent}
 .play-stage .tile:active{filter:brightness(1.18)}
 .play-stage .fail-notice{margin:0;border-radius:0}
+.failure-card{position:relative;padding:clamp(18px,5vw,36px);max-height:calc(100dvh - 26px);overflow:auto;text-align:center;background:radial-gradient(ellipse at top,#e8c59b,#fbefd8 65%)}
+.failure-card .eyebrow{color:#813b2d}
+.failure-card h2{margin:8px 0 4px;font:clamp(36px,9vw,58px)/1.1 var(--brush);color:#863f30}
+.failure-quote{margin:0;color:#694534;font-weight:750}
+.failure-stamp{display:inline-grid;place-items:center;width:42px;height:42px;margin-bottom:10px;border:1px solid #a25b46;color:#873e30;transform:rotate(-7deg)}
+.failure-card .fact-actions{justify-content:center;flex-wrap:wrap;gap:8px;margin-top:16px}
+.next-volume,.piece-award{background:#ece8cb;border-left:3px solid #818e5d;padding:7px 10px;margin:8px 0 0}
+.next-volume strong{color:#315546}
+.piece-award{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#315546;font-size:13px}
+.piece-award button{margin-left:auto}
+.flying-piece{width:24px;height:24px;fill:#698d68;stroke:#315546;animation:piece-arrival .72s .08s cubic-bezier(.2,.8,.3,1) both}
+@keyframes piece-arrival{from{transform:translate(95px,-40px) rotate(55deg) scale(1.5);opacity:0}to{transform:none;opacity:1}}
+.extra-page{max-width:880px;margin-inline:auto}
+.extra-page h1{font:clamp(42px,8vw,74px)/1.1 var(--brush);margin:8px 0;color:#24473d}
+.jigsaw{margin:18px 0;padding:12px;background:#f7ebcf;border:1px solid #957a51;box-shadow:0 7px 18px #18393232}
+.jigsaw ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));aspect-ratio:2.25;background:#e2d5ae}
+.jigsaw li{display:grid;place-items:center;border:1px solid #aa956c;box-shadow:inset 0 1px 5px #473c3222;color:#5d533c;font-weight:750}
+.jigsaw li.assembled{background:var(--scroll-art) var(--x) var(--y)/400% 300% no-repeat;border-color:#d7b98565}
+.jigsaw.whole ol{background:var(--scroll-art) center/100% 100%;position:relative}
+.jigsaw.whole li{background:none;border-color:transparent;box-shadow:none}
+.jigsaw figcaption{margin:10px 0 2px;color:#354f41}
+.rank-panel,.rank-times{margin:16px 0;padding:clamp(12px,3vw,24px);background:#f9efd8;border:1px solid #aa9061;text-align:left;color:#23473b}
+.rank-mode{font-size:16px;margin:0 0 10px;color:#365645}
+.rank-form label{display:block;margin-bottom:5px;font-weight:700}
+.rank-form label small{font-weight:400}
+.rank-form>div{display:flex;flex-wrap:wrap;gap:8px}
+.rank-form input{min-height:44px;flex:1 1 160px;min-width:0;border:1px solid #9a966d;background:#fff9e9;padding:0 9px;color:#20392e;font:inherit}
+.rank-form input,.rank-list li>span{font-family:Song,"Songti SC","Noto Serif CJK SC","PingFang SC","Microsoft YaHei",RankSong,serif}
+.rank-result{margin:8px 0 0;font-weight:700}
+.rank-list,.rank-times ol{padding-left:26px;margin:12px 0 0}
+.rank-list li,.rank-times li{border-bottom:1px solid #ded0ad;padding:6px 2px;line-height:1.65;overflow-wrap:anywhere}
+.rank-list strong,.rank-times strong{float:right;font-variant-numeric:tabular-nums}
+.rank-times summary{cursor:pointer;min-height:44px;align-content:center;font-weight:700}
+.canal-guide{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:8px;padding:5px 10px;margin:12px 0;background:#fff1d6;color:#2d4d3c;border:1px solid #a79164;border-radius:16px 16px 16px 5px;box-shadow:0 5px 14px #142f262d}
+.canal-guide strong{color:#824335}
+.canal-guide p{margin:2px 0;font-size:13px;line-height:1.5}
+.canal-guide .guide-dismiss{padding-inline:6px;font-size:12px}
+.guide-mascot{width:64px}
+.guide-doll{animation:guide-bob 3.2s ease-in-out infinite}
+.guide-eyes{transform-box:fill-box;transform-origin:center;animation:guide-blink 5.4s infinite}
+.play-stage>.canal-guide{max-width:510px;margin:0}
+@keyframes guide-bob{50%{transform:translateY(-3px)}}
+@keyframes guide-blink{0%,91%,100%{transform:none}95%{transform:scaleY(.12)}}
+@media(min-width:1000px){.title-main{position:relative}.title-main>.canal-guide{position:absolute;right:24px;bottom:76px;width:325px;margin:0}}
+@media(prefers-reduced-motion:reduce){.flying-piece,.guide-doll,.guide-eyes{animation:none}}
 .stage-actions{display:flex;z-index:4;justify-content:center;align-items:center;gap:6px;margin-top:8px;padding:6px;background:#163831;border:1px solid #b19766;box-shadow:0 5px 12px #0c241e96}
 .stage-actions>.secondary,.tool-drawer>summary{min-height:44px;padding:4px 10px;border:1px solid #8e9d82;background:#285348;color:#fff0ce;font-weight:750;font-size:13px;letter-spacing:0;gap:6px}
 .stage-actions>.secondary:disabled{opacity:.56}

@@ -2,12 +2,16 @@ import './style.css';
 import landscape from './artwork/scroll.svg';
 import boat from './artwork/boat.svg';
 import { compass, describeBreak, isRightMouseClick } from './board-ui.js';
+import { isNewPiece, puzzlePieces } from './collection.js';
+import { canalGuide } from './guide.js';
 import { icon } from './icons.js';
 import { folioArt, folioName } from './landscape.js';
 import { levels } from './levels.js';
 import { learningPage, showQuizResult } from './learning.js';
 import { approach, approachTime, particles, press, reveal } from './motion.js';
 import { act, inspect, packBoard, restoreBoard, start, tileKinds } from './puzzle.js';
+import { formatTime, leaderboardSize, mergeBestTimes, normalizeName, totalTime, validLevelTime } from './ranking.js';
+import { elapsedWithSession, restoreElapsed, shouldCheckpoint } from './run-clock.js';
 import { createSound, readSound, soundKey } from './sound.js';
 import { paintWater } from './water-light.js';
 import disclosure from './docs/AI使用说明.md?raw';
@@ -21,7 +25,10 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const arrow = icon('arrow');
 const mountain = '<svg viewBox="0 0 32 22" aria-hidden="true"><path d="m1 19 8-11 4 5 7-11L31 19H1Zm11-5 4 5m1-12 3 3 3-3M4 22h25" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.2"/></svg>';
 const key = 'lingqu-scrolls-v1';
+const timeKey = 'lingqu-times-v1';
+const rankKey = 'lingqu-local-rank-v1';
 const activeBoards = new Map();
+const dismissedGuides = new Set();
 const sound = createSound();
 let best = {};
 let soundSettings = { muted: true, volume: 40 };
@@ -38,6 +45,26 @@ let animation = 0;
 let modalReturn;
 let currentView;
 let opened = false;
+const readLocal = (storageKey) => {
+  try { return JSON.parse(localStorage.getItem(storageKey)); } catch { return null; }
+};
+const writeLocal = (storageKey, data) => {
+  try { localStorage.setItem(storageKey, JSON.stringify(data)); } catch {}
+};
+let bestTimes = mergeBestTimes(null, readLocal(timeKey));
+
+function recordBestTime(index, time) {
+  const save = () => {
+    bestTimes = mergeBestTimes(bestTimes, readLocal(timeKey), index, time);
+    writeLocal(timeKey, bestTimes);
+  };
+  if (navigator.locks) void navigator.locks.request(timeKey, save).catch(save);
+  else save();
+}
+
+function guide(scene) {
+  return dismissedGuides.has(scene) ? '' : canalGuide(scene);
+}
 
 function syncSound(active = false) {
   try { sound.sync(soundSettings, active); } catch {}
@@ -60,6 +87,7 @@ const score = (stars) => '<span class="stars" aria-hidden="true">' +
 
 function clearRun() {
   cancelAnimationFrame(animation);
+  checkpointRun();
   run?.water?.destroy();
   if (fact.open) fact.close();
   run = undefined;
@@ -99,11 +127,12 @@ function home() {
             <button class="primary" data-action="level" data-index="${next < 0 ? 0 : next}">${played && next >= 0 ? `续开图卷 · ${levels[next].name}` : '启卷引水'} ${arrow}</button>
             <button class="secondary" data-action="map">阅览关卡</button>
           </div>
-          <div class="hero-links"><button class="text-button" data-action="learning">${icon('book')}灵渠志</button><button class="text-button" data-action="gallery">${icon('gallery')}史实图鉴</button><button class="text-button" data-action="credits">${icon('info')}制作说明</button>
+          <div class="hero-links"><button class="text-button" data-action="learning">${icon('book')}灵渠志</button><button class="text-button" data-action="gallery">${icon('gallery')}史实图鉴</button><button class="text-button" data-action="collection">${icon('gallery')}拼图</button><button class="text-button" data-action="ranking">${icon('goal')}排行榜</button><button class="text-button" data-action="credits">${icon('info')}制作说明</button>
             ${completed() ? '<button class="text-button" data-action="ending">回看终卷</button>' : ''}</div>
         </div>
         <p class="art-inscription" aria-hidden="true">湘漓山色 <b>秦渠</b></p>
       </section>
+      ${guide('home')}
       <div class="colophon"><span>${mountain} 青绿设色 · 水工解谜</span><span>十二卷一渠 <i></i> 湘江至漓江</span><button class="text-button" data-action="opening">回看卷首</button></div>
     </main>
   </div>`;
@@ -177,6 +206,82 @@ function learning() {
   app.innerHTML = `<div class="site">${header('湘漓之间 · 灵渠志')}${learningPage(best, numeral)}</div>`;
 }
 
+function collection() {
+  clearRun();
+  const pieces = puzzlePieces(best, levels.length);
+  const count = pieces.filter(Boolean).length;
+  app.innerHTML = `<div class="site">${header('湘漓之间 · 山水拼图')}
+    <main class="map extra-page"><p class="eyebrow"><i></i> 十二卷 · 十二片</p><h1>山水拼图</h1>
+    <p>已拼合 ${count} / ${pieces.length} 片 · 每卷首次通关收录一片</p>
+    <figure class="jigsaw ${count === pieces.length ? 'whole' : ''}" style="--scroll-art:url('${landscape}')">
+      <ol aria-label="拼图收集进度">${pieces.map((owned, index) =>
+        `<li class="${owned ? 'assembled' : ''}" style="--x:${index % 4 * 100 / 3}%;--y:${Math.floor(index / 4) * 50}%"
+          aria-label="第${numeral[index]}片：${owned ? '已收集' : '未收集'}"><span aria-hidden="true">${owned ? '' : number(index)}</span></li>`).join('')}</ol>
+      <figcaption>${count === pieces.length ? '《湘漓山色》· 一渠越岭，接起湘江与漓江。今天在广西兴安，仍能见到这条古渠。' : '循水开卷，让青绿山色一片片浮现。'}</figcaption>
+    </figure>
+    <button class="secondary" data-action="map">返回图卷</button></main></div>`;
+}
+
+function rankForm() {
+  const total = totalTime(bestTimes);
+  if (total === null) return '<p>本机记下十二卷用时后，即可留名。旧存档的星级不变，未计时的图卷可重玩。</p>';
+  return `<form class="rank-form" data-ranking><label for="rank-name">姓名或昵称 <small>最多 12 字</small></label>
+    <div><input id="rank-name" name="name" maxlength="24" required autocomplete="off"><button class="primary" type="submit">留名 · ${formatTime(total)}</button></div>
+    <p class="rank-result" role="status"></p></form>`;
+}
+
+function localRanks() {
+  const saved = readLocal(rankKey);
+  return Array.isArray(saved) ? saved.filter((row) => normalizeName(row?.name) && Number.isSafeInteger(row.time)) : [];
+}
+
+async function getRanks() {
+  const response = await fetch('/api/leaderboard', { signal: AbortSignal.timeout(4000) });
+  if (!response.ok) throw new Error();
+  const { entries } = await response.json();
+  if (!Array.isArray(entries)) throw new Error();
+  return entries;
+}
+
+function showRanks(panel, entries, online) {
+  if (!panel.isConnected) return;
+  panel.dataset.mode = online ? 'online' : 'local';
+  panel.querySelector('.rank-mode').textContent = online ? '公开榜 · 最快二十笔' : '本机榜 · 公开榜暂不可用，不会上传姓名';
+  const list = panel.querySelector('ol');
+  list.replaceChildren(...entries.slice(0, leaderboardSize).map(({ name, time }) => {
+    const row = document.createElement('li');
+    const player = document.createElement('span');
+    const value = document.createElement('strong');
+    player.textContent = name;
+    value.textContent = formatTime(time);
+    row.append(player, value);
+    return row;
+  }));
+  panel.querySelector('.rank-empty').hidden = entries.length > 0;
+}
+
+function mountRanking() {
+  const panel = app.querySelector('.rank-panel');
+  const submit = panel.querySelector('button');
+  if (submit) submit.disabled = true;
+  void getRanks().then((entries) => showRanks(panel, entries, true),
+    () => showRanks(panel, localRanks(), false)).finally(() => { if (submit) submit.disabled = false; });
+}
+
+function ranking() {
+  clearRun();
+  bestTimes = mergeBestTimes(bestTimes, readLocal(timeKey));
+  app.innerHTML = `<div class="site">${header('湘漓之间 · 通漕榜')}
+    <main class="map extra-page"><p class="eyebrow"><i></i> 十二卷 · 飞舟竞渡</p><h1>通漕排行榜</h1>
+    <p>十二卷各取本机最快一回，合计用时。只需姓名或昵称，不用注册。</p>
+    <section class="rank-panel"><h2 class="rank-mode">正在读榜…</h2>${rankForm()}
+      <ol class="rank-list"></ol><p class="rank-empty" hidden>还无人留名。</p></section>
+    <details class="rank-times"><summary>查看本机分卷用时</summary><ol>${levels.map((level, index) =>
+      `<li>${level.name}<strong>${bestTimes[index] === null ? '未计时' : formatTime(bestTimes[index])}</strong></li>`).join('')}</ol></details>
+    <button class="secondary" data-action="map">返回图卷</button></main></div>`;
+  mountRanking();
+}
+
 function credits() {
   clearRun();
   const [details, process] = disclosure.split('## 过程记录');
@@ -208,15 +313,18 @@ function credits() {
 
 function ending() {
   clearRun();
+  bestTimes = mergeBestTimes(bestTimes, readLocal(timeKey));
   const total = Object.values(best).reduce((sum, value) => sum + value, 0);
   app.innerHTML = `<div class="site">${header('十二卷 · 江海同脉')}
     <main class="map finale"><div class="finale-art"><img src="${landscape}" alt=""><img class="finale-boat" src="${boat}" alt="">
       <span class="fact-seal">全<br>通</span></div>
     <p class="eyebrow"><i></i> 终卷已毕</p><h1>江海同脉</h1>
     <p>湘漓相接，粮舟越岭。已通 ${Object.keys(best).length} / ${levels.length} 卷，共得 ${total} 星。</p>
-    <div class="fact-actions"><button class="primary" data-action="gallery">阅览史实图鉴 ${arrow}</button>
+    <section class="rank-panel"><h2 class="rank-mode">正在读榜…</h2>${rankForm()}<ol class="rank-list"></ol><p class="rank-empty" hidden>还无人留名。</p></section>
+    <div class="fact-actions"><button class="primary" data-action="ranking">查看通漕排行榜 ${arrow}</button><button class="secondary" data-action="collection">查看拼图</button><button class="secondary" data-action="gallery">阅览史实图鉴</button>
       <button class="secondary" data-action="map">返回图卷</button><button class="secondary" data-action="credits">制作说明 · AI 使用声明</button></div>
     </main></div>`;
+  mountRanking();
 }
 
 const edges = ['50 0', '100 50', '50 100', '0 50'];
@@ -275,11 +383,20 @@ function savedKey(index) {
 }
 
 function saveRun() {
-  const saved = { board: packBoard(run.state), previous: run.previous ? packBoard(run.previous) : null };
+  run.hasPlayed = true;
+  const saved = { board: packBoard(run.state), previous: run.previous ? packBoard(run.previous) : null, elapsed: elapsedTime() };
   activeBoards.set(run.index, saved);
   try {
     localStorage.setItem(savedKey(run.index), JSON.stringify(saved));
   } catch {}
+}
+
+function checkpointRun() {
+  if (shouldCheckpoint(run)) saveRun();
+}
+
+function elapsedTime() {
+  return elapsedWithSession(run.elapsed, performance.now(), run.readyAt);
 }
 
 function clearSaved(index) {
@@ -291,7 +408,7 @@ function play(index, reset = false) {
   if (!unlocked(index) || !levels[index]) return;
   clearRun();
   const level = levels[index];
-  run = { level, index, state: start(level), readyAt: performance.now() + (reduced.matches || reset ? 350 : approachTime) };
+  run = { level, index, state: start(level), elapsed: 0, readyAt: performance.now() + (reduced.matches || reset ? 350 : approachTime) };
   if (reset) clearSaved(index);
   else {
     try {
@@ -299,6 +416,8 @@ function play(index, reset = false) {
       const active = restoreBoard(level, saved?.board);
       if (active) {
         run.state = active;
+        run.hasPlayed = true;
+        run.elapsed = restoreElapsed(saved);
         const previous = restoreBoard(level, saved?.previous);
         if (previous?.turn === active.turn - 1) run.previous = previous;
       }
@@ -342,6 +461,7 @@ function play(index, reset = false) {
         <button class="secondary" data-action="undo" disabled>${icon('undo')}撤销</button>
         <button class="secondary read-fact" data-action="fact" hidden>${icon('book')}重阅史实</button>
       </div>
+      ${index === 2 ? guide('lock') : index === 3 ? guide('split') : ''}
     </main>
   </div>`;
   const board = document.querySelector('#board');
@@ -369,7 +489,7 @@ function play(index, reset = false) {
   const stage = app.querySelector('.play-stage');
   particles(stage, true);
   if (!reset) approach(stage);
-  renderBoard();
+  if (renderBoard().lost) openFailure();
 }
 
 function renderBoard() {
@@ -442,7 +562,11 @@ function renderBoard() {
 function finish(status) {
   const current = run;
   const { level, index } = current;
+  current.won = true;
+  const time = elapsedTime();
+  if (validLevelTime(time)) recordBestTime(index, time);
   clearSaved(index);
+  current.newPiece = isNewPiece(best, index, levels.length);
   best[index] = Math.max(best[index] || 0, status.stars);
   try { localStorage.setItem(key, JSON.stringify(best)); } catch {}
   const board = document.querySelector('#board');
@@ -513,7 +637,10 @@ function openFact(index = run?.index, galleryCard = false) {
   const turn = galleryCard ? null : run.state.turn;
   const stars = galleryCard ? best[index] : inspect(level, run.state).stars;
   const next = levels[index + 1];
+  const newPiece = !galleryCard && run.newPiece;
+  if (newPiece) run.newPiece = false;
   modalReturn = galleryCard ? document.activeElement : app.querySelector('[data-action=fact]');
+  fact.removeAttribute('aria-describedby');
   fact.innerHTML = `<article class="fact-card${galleryCard ? '' : ' victory-card'}">
     <button class="fact-close" data-action="close-fact" aria-label="关闭史实卡">${icon('close')}</button>
     <div class="fact-scroll"><div class="fact-art"><img src="${folioArt(index)}" alt="">
@@ -524,12 +651,31 @@ function openFact(index = run?.index, galleryCard = false) {
       <div class="fact-kicker"><span class="eyebrow"><i></i> 史实卡 · 第${numeral[index]}卷</span><span aria-label="${stars}星${turn === null ? '' : `，用时${turn}步`}">${score(stars)} ${turn === null ? '' : `<small>${turn} 步</small>`}</span></div>
       <h2 id="fact-title">${level.factTitle}</h2><p>${level.fact}</p>
       <p class="fact-source">史料：<a href="${level.citation.url}" target="_blank" rel="noopener noreferrer">${level.citation.title}</a></p>
+      ${!galleryCard && next ? `<p class="next-volume"><strong>下一卷新意</strong> ${next.change}</p>` : ''}
+      ${newPiece ? `<div class="piece-award"><svg class="flying-piece" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 5h8a4 4 0 0 1 8 0h8v8a4 4 0 0 0 0 8v7h-8a4 4 0 0 0-8 0H4V5Z"/></svg>
+        <span>新藏一片 · 第${numeral[index]}片</span><button class="text-button" data-action="collection">查看拼图 ${arrow}</button></div>` : ''}
     </div></div>
     <div class="fact-actions fact-footer">${galleryCard ? '<button class="primary" data-action="close-fact">返回图鉴</button>' :
       `<button class="secondary" data-action="map">返回图卷</button><button class="primary" data-action="${next ? 'level' : 'ending'}" data-index="${index + 1}">${next ? `续开 · ${next.name}` : '收卷归航'} ${arrow}</button>`}</div>
   </article>`;
   fact.showModal();
   fact.querySelector('.fact-close').focus({ preventScroll: true });
+}
+
+function openFailure() {
+  if (fact.open) return;
+  modalReturn = app.querySelector('.fail-notice button');
+  fact.setAttribute('aria-describedby', 'failure-quote');
+  fact.innerHTML = `<article class="failure-card">
+    <button class="fact-close" data-action="close-fact" aria-label="关闭失败提示">${icon('close')}</button>
+    <span class="failure-stamp" aria-hidden="true">${icon('water')}</span>
+    <p class="eyebrow"><i></i> 本卷止步 · 水路未通</p>
+    <h2 id="fact-title">水已耗竭！</h2><p class="failure-quote" id="failure-quote">古匠叹曰：水贵如金！</p>
+    <div class="fact-actions">${run.previous ? `<button class="secondary" data-action="undo">${icon('undo')}撤销一步</button>` : ''}
+      <button class="primary" data-action="retry">${icon('reset')}重开此卷</button></div>
+  </article>`;
+  fact.showModal();
+  fact.querySelector('[data-action=retry]').focus({ preventScroll: true });
 }
 
 function take(cell, direction) {
@@ -555,7 +701,7 @@ function take(cell, direction) {
   }
   if (status.won) finish(status);
   else saveRun();
-  if (status.lost) app.querySelector('.fail-notice button').focus({ preventScroll: true });
+  if (status.lost) openFailure();
 }
 
 function route() {
@@ -567,6 +713,8 @@ function route() {
   else if (view === 'map') map();
   else if (view === 'gallery') gallery();
   else if (view === 'learning') learning();
+  else if (view === 'collection') collection();
+  else if (view === 'ranking') ranking();
   else if (view === 'credits') credits();
   else if (view === 'ending' && completed()) ending();
   else {
@@ -592,7 +740,13 @@ document.addEventListener('click', (event) => {
   if (!button || button.disabled) return;
   if (button.dataset.action) press(button);
   switch (button.dataset.action) {
-    case 'home': case 'map': case 'gallery': case 'credits': case 'ending': case 'learning': go(button.dataset.action); break;
+    case 'home': case 'map': case 'gallery': case 'credits': case 'ending': case 'learning': case 'collection': case 'ranking': go(button.dataset.action); break;
+    case 'dismiss-guide': {
+      dismissedGuides.add(currentView === 'home' ? 'home' : run.index === 2 ? 'lock' : 'split');
+      button.closest('.canal-guide').remove();
+      app.querySelector(currentView === 'home' ? '.hero-actions .primary' : '.tile:not(:disabled)[data-cell]')?.focus({ preventScroll: true });
+      break;
+    }
     case 'opening': showOpening(); break;
     case 'scroll-leaf':
       document.getElementById(`leaf-${button.dataset.index}`)?.scrollIntoView({ block: 'nearest', inline: 'start', behavior: reduced.matches ? 'instant' : 'smooth' });
@@ -611,6 +765,10 @@ document.addEventListener('click', (event) => {
       break;
     case 'undo':
       if (run?.previous) {
+        if (fact.open) {
+          modalReturn = undefined;
+          fact.close();
+        }
         run.state = run.previous;
         run.previous = undefined;
         run.showHint = false;
@@ -637,10 +795,47 @@ document.addEventListener('input', (event) => {
 });
 
 app.addEventListener('submit', (event) => {
+  if (event.target.matches('[data-ranking]')) {
+    event.preventDefault();
+    void submitRank(event.target);
+    return;
+  }
   if (!event.target.matches('[data-quiz]')) return;
   event.preventDefault();
   showQuizResult(event.target, best);
 });
+
+async function submitRank(form) {
+  const panel = form.closest('.rank-panel');
+  const output = form.querySelector('.rank-result');
+  const name = normalizeName(form.elements.name.value);
+  const time = totalTime(bestTimes);
+  if (!name || time === null) {
+    output.textContent = '请输入 1–12 字姓名或昵称（字母、汉字、数字及常用分隔符）。';
+    return;
+  }
+  const submit = form.querySelector('button');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  if (panel.dataset.mode === 'local') {
+    const entries = [...localRanks(), { name, time }].sort((a, b) => a.time - b.time).slice(0, leaderboardSize);
+    writeLocal(rankKey, entries);
+    showRanks(panel, entries, false);
+    output.textContent = '已记入本机榜。';
+    return;
+  }
+  try {
+    const response = await fetch('/api/leaderboard', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, times: bestTimes }), signal: AbortSignal.timeout(4000) });
+    if (!response.ok) throw new Error((await response.json()).error);
+    output.textContent = '已向公开榜提交。';
+  } catch (error) {
+    output.textContent = error.message === '提交太频繁，请稍后再试' ? error.message : '未能确认提交，请稍后重试。';
+    submit.disabled = false;
+    return;
+  }
+  try { showRanks(panel, await getRanks(), true); } catch {}
+}
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
@@ -697,6 +892,7 @@ fact.addEventListener('close', () => {
 });
 
 addEventListener('popstate', route);
+addEventListener('pagehide', checkpointRun);
 if (/^#level\/\d+$/.test(location.hash) && !history.state?.levelEntry) {
   const levelHash = location.hash;
   history.replaceState(null, '', '#map');
